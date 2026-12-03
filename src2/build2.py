@@ -5,10 +5,10 @@ import base64, json, pathlib
 SRC = pathlib.Path(__file__).parent
 OUT = SRC.parent
 b64 = lambda p: base64.b64encode(p.read_bytes()).decode()
-css = (SRC / 'wizard.css').read_text()
-wiz = (SRC / 'wizard.js').read_text()
-siswa = (SRC / 'siswa.js').read_text()
-waw = (SRC / 'waw.js').read_text()
+css = (SRC / 'wizard.css').read_text(encoding='utf-8')
+wiz = (SRC / 'wizard.js').read_text(encoding='utf-8')
+siswa = (SRC / 'siswa.js').read_text(encoding='utf-8')
+waw = (SRC / 'waw.js').read_text(encoding='utf-8')
 KOP = 'data:image/jpeg;base64,' + b64(SRC.parent / 'src' / 'kop.jpg')
 from PIL import Image as _I
 _kw, _kh = _I.open(SRC.parent / 'src' / 'kop.jpg').size
@@ -26,8 +26,8 @@ if _D.exists():
     _prov = list(csv.DictReader(open(_D / 'provinces.csv', encoding='utf-8')))
     _reg = list(csv.DictReader(open(_D / 'regencies.csv', encoding='utf-8')))
     _pi = {p['code']: i for i, p in enumerate(_prov)}
-    _CACHE.write_text(json.dumps({'prov': [p['name'] for p in _prov], 'kota': [[r['name'], _pi[r['province_code']]] for r in _reg]}, ensure_ascii=False))
-_W = json.loads(_CACHE.read_text())
+    _CACHE.write_text(encoding='utf-8', newline='\n', data=json.dumps({'prov': [p['name'] for p in _prov], 'kota': [[r['name'], _pi[r['province_code']]] for r in _reg]}, ensure_ascii=False))
+_W = json.loads(_CACHE.read_text(encoding='utf-8'))
 DL += '<datalist id="dl_prov">' + ''.join(f'<option value="{p}">' for p in _W['prov']) + '</datalist>'
 KOTA_JS = 'window.PROV=' + json.dumps(_W['prov'], ensure_ascii=False) + ';window.KOTA=' + json.dumps(_W['kota'], ensure_ascii=False, separators=(',', ':')) + ';'
 SIGN = ('Demikianlah data pribadi siswa saya isi dengan benar dan saya menyetujui bahwa data tersebut dapat digunakan '
@@ -84,13 +84,13 @@ combo = {'key': 'v2-tksd', 'variant': 'tksd', 'short': 'Formulir TK-SD', 'pdfTit
          'doneTitle': 'Simpan formulir', 'doneNote': 'Tekan "Simpan" untuk mengirim formulir ini beserta tanda tangan ke sekolah.',
          'noDbMsg': 'Formulir belum bisa disimpan: link ini perlu dibuka dengan akun yang diberi akses oleh sekolah. Silakan hubungi pihak sekolah.',
          'failMsg': 'Formulir belum bisa disimpan. Akun Anda belum diberi izin menyimpan oleh sekolah; silakan hubungi pihak sekolah'}
-guru_js = (SRC / 'guru.js').read_text()
-kota_js = (SRC / 'kota.js').read_text()
-route_js = (SRC / 'route.js').read_text()
-(OUT / 'tk-sd.html').write_text(page('Formulir Siswa', ORG, 'Data Pribadi Siswa', WHO, LOGOS, combo, siswa,
+guru_js = (SRC / 'guru.js').read_text(encoding='utf-8')
+kota_js = (SRC / 'kota.js').read_text(encoding='utf-8')
+route_js = (SRC / 'route.js').read_text(encoding='utf-8')
+(OUT / 'tk-sd.html').write_text(encoding='utf-8', newline='\n', data=page('Formulir Siswa', ORG, 'Data Pribadi Siswa', WHO, LOGOS, combo, siswa,
                                      boot=f'<script>{KOTA_JS}</script>\n<script>{kota_js}</script>\n<script>{guru_js}</script>\n<script>{route_js}</script>'))
 BASE = 'https://claude.ai/artifact/TZfPK3UzusKNF87DYMrUTj'
-(OUT / 'smp-sma.html').write_text(f'''<title>Formulir SMP-SMA</title>
+(OUT / 'smp-sma.html').write_text(encoding='utf-8', newline='\n', data=f'''<title>Formulir SMP-SMA</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 {FONTS}
 <style>{css}
@@ -107,15 +107,15 @@ waw_cfg = {'key': 'v2-waw', 'short': 'Wawancara', 'pdfTitle': ['WAWANCARA WALIMU
            'doneNoteDb': 'Simpan hasil wawancara ke data sekolah, atau unduh sebagai PDF.', 'sendLabel': 'Simpan hasil wawancara',
            'listTitle': 'Hasil wawancara tersimpan', 'dataLabel': 'Hasil tersimpan'}
 btns = '<button type="button" class="bbtn" id="btnEdit">Edit pertanyaan</button><button type="button" class="bbtn" id="btnAdd">+ Tambah pertanyaan</button>'
-(OUT / 'wawancara.html').write_text(page('Wawancara Walimurid Baru', 'SDIT Madani Islamic School', 'Wawancara Walimurid Baru', WHO, [LOGOS[1]], waw_cfg, waw, btns, ' waw'))
+(OUT / 'wawancara.html').write_text(encoding='utf-8', newline='\n', data=page('Wawancara Walimurid Baru', 'SDIT Madani Islamic School', 'Wawancara Walimurid Baru', WHO, [LOGOS[1]], waw_cfg, waw, btns, ' waw'))
 for f in ('tk-sd.html', 'smp-sma.html', 'wawancara.html'):
     print(f, (OUT / f).stat().st_size)
 
 # ======================= VERSI VPS =======================
 VPS = OUT / 'vps' / 'app' / 'public'
 VPS.mkdir(parents=True, exist_ok=True)
-shim_js = (SRC / 'vps-shim.js').read_text()
-auth_js = (SRC / 'vps-auth.js').read_text()
+shim_js = (SRC / 'vps-shim.js').read_text(encoding='utf-8')
+auth_js = (SRC / 'vps-auth.js').read_text(encoding='utf-8')
 
 
 def vps_doc(frag, title_note=''):
@@ -131,15 +131,15 @@ GURU_DENIED = 'Halaman ini khusus guru. Tekan tombol "Masuk guru" di bagian ungu
 combo_vps = {**combo, 'guruDenied': GURU_DENIED,
              'noDbMsg': 'Formulir belum bisa disimpan karena server tidak dapat dihubungi. Periksa koneksi internet lalu coba lagi.',
              'failMsg': 'Formulir belum bisa disimpan. Periksa koneksi internet lalu coba lagi'}
-(VPS / 'formulir.html').write_text(vps_doc(page('Formulir Siswa', ORG, 'Data Pribadi Siswa', WHO, LOGOS, combo_vps, siswa,
+(VPS / 'formulir.html').write_text(encoding='utf-8', newline='\n', data=vps_doc(page('Formulir Siswa', ORG, 'Data Pribadi Siswa', WHO, LOGOS, combo_vps, siswa,
                                    boot=f'<script>{KOTA_JS}</script>\n<script>{kota_js}</script>\n<script>{guru_js}</script>\n<script>{route_js}</script>')))
-(VPS / 'wawancara.html').write_text(vps_doc(page('Wawancara Walimurid Baru', 'SDIT Madani Islamic School', 'Wawancara Walimurid Baru', WHO,
+(VPS / 'wawancara.html').write_text(encoding='utf-8', newline='\n', data=vps_doc(page('Wawancara Walimurid Baru', 'SDIT Madani Islamic School', 'Wawancara Walimurid Baru', WHO,
                                     [LOGOS[1]], waw_cfg, waw, btns, ' waw')))
 CARDS = [('/tk-sd', 'Data Pribadi Siswa TK / SD', 'Untuk orang tua calon siswa TK dan SD.'),
          ('/smp-sma', 'Data Pribadi Siswa SMP / SMA', 'Untuk orang tua calon siswa SMP dan SMA.'),
          ('/wawancara', 'Wawancara Walimurid Baru', 'Lembar wawancara walimurid SDIT Madani Islamic School.'),
          ('/guru', 'Halaman Guru', 'Memeriksa hasil isian orang tua. Perlu kata sandi guru.')]
-(VPS / 'index.html').write_text(vps_doc(f'''<title>Formulir Madani Islamic School</title>
+(VPS / 'index.html').write_text(encoding='utf-8', newline='\n', data=vps_doc(f'''<title>Formulir Madani Islamic School</title>
 {FONTS}
 <style>{css}
 .hub{{display:grid;gap:14px;max-width:760px}}
