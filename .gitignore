@@ -1,0 +1,4 @@
+node_modules/
+vps/app/data/
+*.log
+.DS_Store

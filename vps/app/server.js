@@ -1,0 +1,190 @@
+#!/usr/bin/env node
+/*
+ * Server formulir Madani Islamic School.
+ * Hanya memakai modul bawaan Node.js (tanpa npm install).
+ *
+ * Variabel lingkungan:
+ *   GURU_PASSWORD  kata sandi halaman guru (wajib, minimal 8 karakter)
+ *   PORT           port server (bawaan 3000)
+ *   HOST           alamat dengar (bawaan 127.0.0.1, di belakang nginx)
+ *   DATA_DIR       folder data (bawaan ./data)
+ *   TRUST_PROXY    "1" bila di belakang nginx, agar IP asli pengunjung terbaca
+ */
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const PORT = +process.env.PORT || 3000;
+const HOST = process.env.HOST || '127.0.0.1';
+const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
+const PUB = path.join(__dirname, 'public');
+const PASS = process.env.GURU_PASSWORD || '';
+const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+const MAX_BODY = 3 * 1024 * 1024; // 3 MB per kiriman (cukup untuk tanda tangan)
+const SESSION_DAYS = 30;
+
+if (PASS.length < 8) { console.error('GURU_PASSWORD belum diatur atau kurang dari 8 karakter.'); process.exit(1); }
+fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+
+/* ---------- penyimpanan: satu file JSON, ditulis secara atomik ---------- */
+const STORE = path.join(DATA_DIR, 'store.json');
+let db = {};
+try { db = JSON.parse(fs.readFileSync(STORE, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') { console.error('store.json rusak:', e.message); process.exit(1); } }
+const persist = () => {
+  const tmp = STORE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(db), { mode: 0o600 });
+  try { fs.copyFileSync(STORE, STORE + '.bak'); } catch {}
+  fs.renameSync(tmp, STORE);
+};
+
+/* ---------- sesi guru: cookie bertanda tangan HMAC ---------- */
+const SECRET_FILE = path.join(DATA_DIR, 'secret');
+let SECRET;
+try { SECRET = fs.readFileSync(SECRET_FILE, 'utf8').trim(); } catch { SECRET = crypto.randomBytes(32).toString('hex'); fs.writeFileSync(SECRET_FILE, SECRET, { mode: 0o600 }); }
+// mengganti kata sandi otomatis mengeluarkan semua sesi lama
+const KEY = crypto.createHash('sha256').update(SECRET + '\0' + PASS).digest();
+const sign = v => crypto.createHmac('sha256', KEY).update(v).digest('base64url');
+const makeSession = () => { const exp = String(Date.now() + SESSION_DAYS * 864e5); return exp + '.' + sign(exp); };
+const cookies = req => Object.fromEntries((req.headers.cookie || '').split(';').map(c => c.trim().split('=')).filter(p => p[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
+const isGuru = req => {
+  const s = cookies(req).guru || '', [exp, mac] = s.split('.');
+  if (!exp || !mac || +exp < Date.now()) return false;
+  const a = Buffer.from(mac), b = Buffer.from(sign(exp));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+const passOk = p => { const a = crypto.createHash('sha256').update(String(p)).digest(), b = crypto.createHash('sha256').update(PASS).digest(); return crypto.timingSafeEqual(a, b); };
+
+/* ---------- batas permintaan per IP ---------- */
+const hits = new Map();
+const limited = (key, max, windowMs) => {
+  const now = Date.now(), h = (hits.get(key) || []).filter(t => now - t < windowMs);
+  h.push(now); hits.set(key, h); return h.length > max;
+};
+setInterval(() => { const now = Date.now(); for (const [k, h] of hits) if (!h.some(t => now - t < 36e5)) hits.delete(k); }, 6e5).unref();
+const ipOf = req => (TRUST_PROXY && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '';
+
+/* ---------- jalur data & aturan akses ---------- */
+const SEG = /^[A-Za-z0-9_-]{1,80}$/;
+const parsePath = (p, even) => { const s = String(p || '').split('/'); return s.length && s.every(x => SEG.test(x)) && (s.length % 2 === 0) === even ? s : null; };
+const CID = /^u_[A-Za-z0-9_-]{20,80}$/;
+/*
+ * Pengunjung umum (orang tua, tanpa login):
+ *   kiriman/<id-perangkat-sendiri>   baca, tulis      (formulir TK/SD & SMP/SMA)
+ *   pengaturan/pertanyaan            baca             (daftar pertanyaan wawancara)
+ *   jawaban                          tambah saja      (hasil wawancara)
+ * Guru (login kata sandi): semua.
+ */
+const allow = (req, op, segs) => {
+  if (isGuru(req)) return true;
+  const cid = String(req.headers['x-client-id'] || ''), p = segs.join('/');
+  if (segs[0] === 'kiriman' && segs.length === 2) return CID.test(cid) && segs[1] === cid && ['get', 'set', 'update'].includes(op);
+  if (p === 'pengaturan/pertanyaan') return op === 'get';
+  if (p === 'jawaban') return op === 'add';
+  return false;
+};
+const merge = (a, b) => {
+  for (const k of Object.keys(b)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    const v = b[k];
+    if (v && typeof v === 'object' && !Array.isArray(v) && a[k] && typeof a[k] === 'object' && !Array.isArray(a[k])) merge(a[k], v);
+    else a[k] = v;
+  }
+  return a;
+};
+const clean = v => JSON.parse(JSON.stringify(v));
+
+/* ---------- utilitas HTTP ---------- */
+const SEC_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'SAMEORIGIN' };
+const send = (res, code, body, headers = {}) => {
+  const json = typeof body !== 'string' && !Buffer.isBuffer(body);
+  res.writeHead(code, { ...SEC_HEADERS, 'Content-Type': json ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+  res.end(json ? JSON.stringify(body) : body);
+};
+const readBody = req => new Promise((ok, bad) => {
+  let n = 0; const chunks = [];
+  req.on('data', c => { n += c.length; if (n > MAX_BODY) { bad({ status: 413, code: 'too_large' }); req.destroy(); } else chunks.push(c); });
+  req.on('end', () => { try { ok(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : null); } catch { bad({ status: 400, code: 'bad_json' }); } });
+  req.on('error', () => bad({ status: 400, code: 'bad_request' }));
+});
+const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+
+/* ---------- API ---------- */
+const api = async (req, res, url) => {
+  const ip = ipOf(req), m = req.method, route = url.pathname;
+  // hanya terima JSON dari halaman sendiri (melindungi dari form situs lain)
+  if (m !== 'GET' && !String(req.headers['content-type'] || '').startsWith('application/json')) return send(res, 415, { code: 'json_only' });
+
+  if (route === '/api/me' && m === 'GET') return send(res, 200, { guru: isGuru(req) });
+  if (route === '/api/login' && m === 'POST') {
+    if (limited('login:' + ip, 10, 15 * 6e4)) return send(res, 429, { code: 'rate_limited' });
+    const b = await readBody(req);
+    if (!isObj(b) || !passOk(b.password || '')) return send(res, 401, { code: 'wrong_password' });
+    const secure = TRUST_PROXY && req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+    return send(res, 200, { ok: true }, { 'Set-Cookie': `guru=${makeSession()}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_DAYS * 86400}${secure}` });
+  }
+  if (route === '/api/logout' && m === 'POST') return send(res, 200, { ok: true }, { 'Set-Cookie': 'guru=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0' });
+
+  if (route === '/api/doc') {
+    const segs = parsePath(url.searchParams.get('p'), true); if (!segs) return send(res, 400, { code: 'bad_path' });
+    const key = segs.join('/');
+    const op = { GET: 'get', PUT: 'set', PATCH: 'update', DELETE: 'delete' }[m];
+    if (!op) return send(res, 405, { code: 'method' });
+    if (!allow(req, op, segs)) return send(res, 403, { code: 'permission_denied' });
+    if (op === 'get') return send(res, 200, key in db ? { exists: true, data: db[key] } : { exists: false });
+    if (!isGuru(req) && limited('w:' + ip, 120, 10 * 6e4)) return send(res, 429, { code: 'rate_limited' });
+    if (op === 'delete') { delete db[key]; persist(); return send(res, 200, { ok: true }); }
+    const b = await readBody(req); if (!isObj(b)) return send(res, 400, { code: 'bad_data' });
+    if (op === 'set') db[key] = clean(b);
+    else { if (!(key in db)) return send(res, 404, { code: 'not_found' }); merge(db[key], clean(b)); }
+    persist(); return send(res, 200, { ok: true });
+  }
+  if (route === '/api/col') {
+    const segs = parsePath(url.searchParams.get('p'), false); if (!segs) return send(res, 400, { code: 'bad_path' });
+    const pre = segs.join('/') + '/';
+    if (m === 'GET') {
+      if (!allow(req, 'list', segs)) return send(res, 403, { code: 'permission_denied' });
+      const docs = Object.keys(db).filter(k => k.startsWith(pre) && k.split('/').length === segs.length + 1).map(k => ({ id: k.slice(pre.length), data: db[k] }));
+      return send(res, 200, { docs });
+    }
+    if (m === 'POST') {
+      if (!allow(req, 'add', segs)) return send(res, 403, { code: 'permission_denied' });
+      if (!isGuru(req) && limited('w:' + ip, 120, 10 * 6e4)) return send(res, 429, { code: 'rate_limited' });
+      const b = await readBody(req); if (!isObj(b)) return send(res, 400, { code: 'bad_data' });
+      const id = crypto.randomBytes(10).toString('base64url');
+      db[pre + id] = clean(b); persist(); return send(res, 200, { id });
+    }
+    return send(res, 405, { code: 'method' });
+  }
+  return send(res, 404, { code: 'not_found' });
+};
+
+/* ---------- halaman ---------- */
+const PAGES = { '/': 'index.html', '/tk-sd': 'formulir.html', '/smp-sma': 'formulir.html', '/guru': 'formulir.html', '/wawancara': 'wawancara.html' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon' };
+const staticFile = (res, rel) => {
+  const f = path.join(PUB, rel);
+  if (!f.startsWith(PUB + path.sep)) return send(res, 404, 'Tidak ditemukan');
+  fs.readFile(f, (err, buf) => {
+    if (err) return send(res, 404, 'Halaman tidak ditemukan');
+    const html = f.endsWith('.html');
+    res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': html ? 'no-cache' : 'public, max-age=86400' });
+    res.end(buf);
+  });
+};
+
+http.createServer(async (req, res) => {
+  let url; try { url = new URL(req.url, 'http://x'); } catch { return send(res, 400, 'Bad request'); }
+  try {
+    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
+    const p = url.pathname.replace(/\/+$/, '') || '/';
+    if (PAGES[p]) return staticFile(res, PAGES[p]);
+    if (p.startsWith('/vendor/')) return staticFile(res, p.slice(1));
+    return send(res, 404, 'Halaman tidak ditemukan');
+  } catch (e) {
+    if (e && e.status) return send(res, e.status, { code: e.code });
+    console.error(e); send(res, 500, { code: 'server_error' });
+  }
+}).listen(PORT, HOST, () => console.log(`Formulir berjalan di http://${HOST}:${PORT}`));
