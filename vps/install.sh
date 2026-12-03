@@ -12,12 +12,17 @@ if ! [[ "$DOMAIN" =~ ^[A-Za-z0-9.-]+$ ]]; then echo "Nama domain tidak valid: $D
 HERE="$(cd "$(dirname "$0")" && pwd)"
 APP=/opt/formulir
 ENVF=/etc/formulir.env
-PORT=3000
+# port bisa diganti:  sudo PORT=3070 bash install.sh domain  (saat pembaruan, port lama di $ENVF dipakai)
+PORT="${PORT:-3000}"
+if [ -f "$ENVF" ]; then PORT="$(sed -n 's/^PORT=//p' "$ENVF")"; fi
+if ! [[ "$PORT" =~ ^[0-9]+$ ]]; then echo "PORT tidak valid: $PORT"; exit 1; fi
 
 echo "== 1/6 Memasang Node.js, nginx dan certbot =="
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -y
-apt-get install -y ca-certificates curl gnupg nginx certbot python3-certbot-nginx
+# hanya pasang yang belum ada, agar paket yang sudah terpasang (mis. nginx situs lain) tidak ikut diperbarui
+NEED=""
+for p in ca-certificates curl gnupg nginx certbot python3-certbot-nginx; do dpkg -s "$p" >/dev/null 2>&1 || NEED="$NEED $p"; done
+if [ -n "$NEED" ]; then apt-get update -y; apt-get install -y $NEED; fi
 NODE_MAJOR=0
 if command -v node >/dev/null 2>&1; then NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"; fi
 if [ "$NODE_MAJOR" -lt 18 ]; then
@@ -34,6 +39,11 @@ cp "$HERE/app/server.js" "$APP/"
 rm -rf "$APP/public"; cp -r "$HERE/app/public" "$APP/"
 chown -R formulir:formulir "$APP"
 chmod 700 "$APP/data" "$APP/backup"
+# node yang terpasang di folder home (mis. /root/...) tidak bisa dijalankan user formulir: salin binarinya
+case "$(readlink -f "$NODE_BIN")" in /root/*|/home/*)
+  mkdir -p "$APP/bin"; install -m 755 "$(readlink -f "$NODE_BIN")" "$APP/bin/node"; NODE_BIN="$APP/bin/node"
+  echo "Memakai salinan Node.js di $NODE_BIN";;
+esac
 
 echo "== 3/6 Kata sandi guru =="
 if [ -f "$ENVF" ]; then
