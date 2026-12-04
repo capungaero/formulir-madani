@@ -448,6 +448,7 @@ const valOf = (f, src) => {
 const rowsOf = (step, src) => {
   const out = [];
   for (const f of step.fields || []) {
+    if (f.when && !f.when(src)) continue;
     if (f.t === 'table') {
       const n = +src[f.id + '_n'] || 0; if (n) out.push([f.l + ' – jumlah', n + ' orang']);
       arr(src[f.id]).slice(0, n).forEach((r, i) => { const t = [r && r.nama, r && r.umur && (r.umur + (/^\d+$/.test(r.umur) ? ' th' : '')), r && r.pend].filter(Boolean).join(', '); if (t) out.push([`${f.l} ${i + 1}`, t]); });
@@ -457,11 +458,27 @@ const rowsOf = (step, src) => {
 };
 W.rowsOf = rowsOf;
 const steps = src => F.steps(src);
-const missing = (step, src = W.st) => (step.fields || []).filter(f => f.req && (f.t === 'sig' ? !src.__sig : f.t === 'check' ? !arr(src[f.id]).length : !String(src[f.id] || '').trim()));
+/* Semua kolom wajib diisi, kecuali: judul/catatan, kolom yang disembunyikan (when), atau yang boleh kosong pada kondisi tertentu (optIf). */
+const isReq = (f, src = W.st) => !(f.t === 'sub' || f.t === 'note' || f.t === 'stmt' || f.t === 'copy' || f.opt || (f.when && !f.when(src)) || (f.optIf && f.optIf(src)));
+const filled = (f, src) => {
+  if (f.t === 'sig') return !!src.__sig;
+  if (f.t === 'table') {
+    const c = src[f.id + '_n']; if (c === undefined || c === null || c === '') return false;
+    const n = Math.min(12, +c || 0), rows = arr(src[f.id]);
+    for (let r = 0; r < n; r++) { const x = rows[r] || {}; if (!String(x.nama || '').trim() || !String(x.umur || '').trim() || !String(x.pend || '').trim()) return false; }
+    return true;
+  }
+  const v = src[f.id], lain = f.other ? String(src[f.id + '_lain'] || '').trim() : 'x';
+  if (f.t === 'check') return arr(v).length > 0 && (!arr(v).includes(f.other) || !!lain);
+  if (f.t === 'radio') return !!String(v || '').trim() && (v !== f.other || !!lain);
+  return !!String(v || '').trim();
+};
+const missing = (step, src = W.st) => (step.fields || []).filter(f => isReq(f, src) && !filled(f, src));
 
 /* ---------- field html ---------- */
 const fieldHtml = f => {
-  const st = W.st, w = f.w ? ' ' + f.w : '', R = f.req ? '<span class="req" aria-label="wajib">*</span>' : '', D = f.d ? `<span class="d">${esc(f.d)}</span>` : '';
+  if (f.when && !f.when(W.st)) return '';
+  const st = W.st, w = f.w ? ' ' + f.w : '', R = isReq(f) ? '<span class="req" aria-label="wajib">*</span>' : '', D = f.d ? `<span class="d">${esc(f.d)}</span>` : '';
   const ro = W.viewing ? ' disabled' : '';
   switch (f.t) {
     case 'sub': return `<h3 class="sub">${esc(f.l)}</h3>`;
@@ -478,7 +495,7 @@ const fieldHtml = f => {
     }
     case 'table': {
       const n = +st[f.id + '_n'] || 0;
-      return `<div class="fd" data-fd="${f.id}"><label class="l" for="c_${f.id}">${esc(f.l)}</label>${D}<div class="cnt"><input class="inp" id="c_${f.id}" type="number" min="0" max="12" inputmode="numeric" data-cnt="${f.id}" value="${n || ''}" placeholder="0"${ro}><span>orang, yaitu:</span></div><div class="sd" id="sd_${f.id}">${tableRows(f)}</div></div>`;
+      return `<div class="fd" data-fd="${f.id}"><label class="l" for="c_${f.id}">${esc(f.l)}${R}</label>${D}<div class="cnt"><input class="inp" id="c_${f.id}" type="number" min="0" max="12" inputmode="numeric" data-cnt="${f.id}" value="${n || ''}" placeholder="0"${ro}><span>orang, yaitu:</span></div><div class="sd" id="sd_${f.id}">${tableRows(f)}</div></div>`;
     }
     case 'sig': return `<div class="fd" data-fd="__sig"><span class="l">Tanda tangan orangtua/wali${R}</span><span class="d">Gunakan jari (HP) atau mouse untuk menandatangani di dalam kotak.</span><div class="sigbox" id="sigbox"><span class="base"></span><canvas aria-label="Kotak tanda tangan digital"></canvas><span class="hint">Tanda tangan di sini</span><button type="button" class="clr">Hapus</button></div></div>`;
   }
@@ -526,7 +543,7 @@ W.go = i => { W.cur = i; W.render(); window.scrollTo(0, 0); saveDraft(); };
 
 /* ---------- events ---------- */
 let tm;
-const saveDraft = () => { if (W.viewing || W.done || W.mode !== 'form') return; clearTimeout(tm); tm = setTimeout(() => { try { localStorage.setItem('draft:' + F.key, JSON.stringify({ st: W.st, cur: W.cur })); } catch {} }, 300); };
+const saveDraft = () => { if (W.viewing || W.done || W.sending || W.mode !== 'form') return; clearTimeout(tm); tm = setTimeout(() => { try { localStorage.setItem('draft:' + F.key, JSON.stringify({ st: W.st, cur: W.cur })); } catch {} }, 300); };
 const clearBad = k => { const fd = $(`[data-fd="${CSS.escape(k)}"]`); if (fd && fd.classList.contains('bad')) { fd.classList.remove('bad'); const m = fd.querySelector('.emsg'); if (m) m.remove(); } };
 document.addEventListener('input', e => {
   const t = e.target;
@@ -540,16 +557,31 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target, k = t.dataset.k;
   if (!k || (t.type !== 'radio' && t.type !== 'checkbox') || W.viewing) return;
+  const f = steps(W.st)[W.cur].fields.find(x => x.id === k);
   if (t.type === 'radio') W.st[k] = t.value;
-  else { const s = new Set(arr(W.st[k])); t.checked ? s.add(t.value) : s.delete(t.value); W.st[k] = [...s]; }
+  else {
+    const s = new Set(arr(W.st[k])); t.checked ? s.add(t.value) : s.delete(t.value);
+    if (f && f.none && t.checked) { if (t.value === f.none) { s.clear(); s.add(f.none); } else s.delete(f.none); }
+    W.st[k] = [...s];
+  }
   const fd = t.closest('.fd');
-  fd.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.querySelector('input').checked));
+  fd.querySelectorAll('.chip').forEach(c => { const i = c.querySelector('input'); if (t.type === 'checkbox') i.checked = arr(W.st[k]).includes(i.value); c.classList.toggle('on', i.checked); });
   const o = fd.querySelector('.other');
-  if (o) { const f = steps(W.st)[W.cur].fields.find(x => x.id === k); const show = t.type === 'radio' ? W.st[k] === f.other : arr(W.st[k]).includes(f.other); o.hidden = !show; if (show && t.value === f.other) o.focus(); }
+  if (o && f) { const show = t.type === 'radio' ? W.st[k] === f.other : arr(W.st[k]).includes(f.other); o.hidden = !show; if (show && t.value === f.other) o.focus(); }
   clearBad(k); saveDraft();
+  if (f && f.gate) W.render();
 });
 document.addEventListener('click', e => {
-  const g = e.target.closest('[data-go]'); if (g && !e.target.closest('.modal')) { W.go(+g.dataset.go); return; }
+  const g = e.target.closest('[data-go]');
+  if (g && !e.target.closest('.modal')) {
+    const t = +g.dataset.go;
+    if (!W.viewing && W.mode === 'form' && t > W.cur) {
+      const S = steps(W.st); let bad = -1;
+      for (let i = 0; i < Math.min(t, S.length); i++) if (missing(S[i]).length) { bad = i; break; }
+      if (bad >= 0) { if (bad !== W.cur) W.go(bad); setTimeout(() => markBad(missing(steps(W.st)[bad])), 30); return; }
+    }
+    W.go(t); return;
+  }
   const c = e.target.closest('[data-copy]');
   if (c && !W.viewing) { const p = c.dataset.copy; ['rt', 'rw', 'kel', 'kec', 'kota', 'prov', 'pos'].forEach(x => { if (W.st['s_' + x]) W.st[p + x] = W.st['s_' + x]; }); W.render(); saveDraft(); }
 });
@@ -745,16 +777,16 @@ const wireActions = () => {
     const r = await W.role, b = $('#btnSend');
     if (!r.db || !r.id) { if (!W.toWa()) W.msg(F.noDbMsg || 'Penyimpanan tidak tersedia di tampilan ini.', 'err'); return; }
     b.disabled = true; b.textContent = 'Menyimpan…';
-    try {
-      await F.send(r, W.st);
-      const sent = F.sentMsg(W.st);
-      /* setelah tersimpan: kosongkan semua isian dan kembali ke langkah 1 supaya bisa mengisi lagi */
-      clearTimeout(tm); W.st = {}; F.init && F.init(W.st); W.done = false;
-      try { localStorage.removeItem('draft:' + F.key); } catch {}
-      W.go(0);
-      const ov = W.modal(`<h2>Tersimpan ✓</h2><p class="subt">${esc(sent)}</p><div class="row" style="margin-top:12px"><button class="btn" type="button" data-close id="btnBaru">Isi formulir baru</button></div>`);
-      const nb = ov.querySelector('#btnBaru'); if (nb) nb.focus();
-    } catch (e) { if (W.toWa()) return; W.msg((F.failMsg || 'Belum bisa disimpan') + ' (' + ((e && (e.code || e.message)) || e) + ').', 'err'); b.textContent = F.sendLabel; b.disabled = false; }
+    let sent;
+    W.sending = true; clearTimeout(tm);
+    try { await F.send(r, W.st); sent = F.sentMsg(W.st); }
+    catch (e) { W.sending = false; if (W.toWa()) return; W.msg((F.failMsg || 'Belum bisa disimpan') + ' (' + ((e && (e.code || e.message)) || e) + ').', 'err'); b.textContent = F.sendLabel; b.disabled = false; return; }
+    /* setelah tersimpan: kosongkan semua isian dan kembali ke langkah 1 supaya bisa mengisi lagi */
+    clearTimeout(tm); W.st = {}; F.init && F.init(W.st); W.done = false; W.sending = false;
+    W.go(0); clearTimeout(tm);
+    try { localStorage.removeItem('draft:' + F.key); } catch {}
+    const ov = W.modal(`<h2>Tersimpan ✓</h2><p class="subt">${esc(sent)}</p><div class="row" style="margin-top:12px"><button class="btn" type="button" data-close id="btnBaru">Isi formulir baru</button></div>`);
+    const nb = ov.querySelector('#btnBaru'); if (nb) nb.focus();
   };
 };
 
