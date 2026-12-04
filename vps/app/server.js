@@ -73,7 +73,7 @@ const CID = /^u_[A-Za-z0-9_-]{20,80}$/;
  * Pengunjung umum (orang tua, tanpa login):
  *   kiriman/<id-perangkat-sendiri>   baca, tulis      (formulir TK/SD & SMP/SMA)
  *   pengaturan/pertanyaan            baca             (daftar pertanyaan wawancara)
- *   jawaban                          tambah saja      (hasil wawancara)
+ *   jawaban, jawaban2                tambah saja      (hasil wawancara 1 dan 2)
  * Guru (login kata sandi): semua.
  */
 const allow = (req, op, segs) => {
@@ -81,7 +81,7 @@ const allow = (req, op, segs) => {
   const cid = String(req.headers['x-client-id'] || ''), p = segs.join('/');
   if (segs[0] === 'kiriman' && segs.length === 2) return CID.test(cid) && segs[1] === cid && ['get', 'set', 'update'].includes(op);
   if (p === 'pengaturan/pertanyaan') return op === 'get';
-  if (p === 'jawaban') return op === 'add';
+  if (p === 'jawaban' || p === 'jawaban2') return op === 'add';
   return false;
 };
 const merge = (a, b) => {
@@ -219,7 +219,7 @@ const api = async (req, res, url) => {
 };
 
 /* ---------- halaman ---------- */
-const PAGES = { '/': 'index.html', '/tk-sd': 'formulir.html', '/smp-sma': 'formulir.html', '/guru': 'formulir.html', '/wawancara': 'wawancara.html' };
+const PAGES = { '/': 'index.html', '/tk-sd': 'formulir.html', '/smp-sma': 'formulir.html', '/guru': 'formulir.html', '/wawancara': 'wawancara.html', '/wawancara2': 'wawancara2.html' };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon' };
 const staticFile = (res, rel) => {
   const f = path.join(PUB, rel);

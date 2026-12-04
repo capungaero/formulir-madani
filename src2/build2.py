@@ -9,6 +9,7 @@ css = (SRC / 'wizard.css').read_text(encoding='utf-8')
 wiz = (SRC / 'wizard.js').read_text(encoding='utf-8')
 siswa = (SRC / 'siswa.js').read_text(encoding='utf-8')
 waw = (SRC / 'waw.js').read_text(encoding='utf-8')
+waw2 = (SRC / 'waw2.js').read_text(encoding='utf-8')
 KOP = 'data:image/jpeg;base64,' + b64(SRC.parent / 'src' / 'kop.jpg')
 from PIL import Image as _I
 _kw, _kh = _I.open(SRC.parent / 'src' / 'kop.jpg').size
@@ -135,9 +136,13 @@ combo_vps = {**combo, 'guruDenied': GURU_DENIED,
                                    boot=f'<script>{KOTA_JS}</script>\n<script>{kota_js}</script>\n<script>{guru_js}</script>\n<script>{route_js}</script>')))
 (VPS / 'wawancara.html').write_text(encoding='utf-8', newline='\n', data=vps_doc(page('Wawancara Walimurid Baru', 'SDIT Madani Islamic School', 'Wawancara Walimurid Baru', WHO,
                                     [LOGOS[1]], waw_cfg, waw, btns, ' waw')))
+waw2_cfg = {**waw_cfg, 'key': 'v2-waw2', 'short': 'Wawancara Walimurid 2'}
+(VPS / 'wawancara2.html').write_text(encoding='utf-8', newline='\n', data=vps_doc(page('Wawancara Walimurid 2', 'SDIT Madani Islamic School', 'Wawancara Walimurid 2', WHO,
+                                    [LOGOS[1]], waw2_cfg, waw2, '', ' waw')))
 CARDS = [('/tk-sd', 'Data Pribadi Siswa TK / SD', 'Untuk orang tua calon siswa TK dan SD.'),
          ('/smp-sma', 'Data Pribadi Siswa SMP / SMA', 'Untuk orang tua calon siswa SMP dan SMA.'),
          ('/wawancara', 'Wawancara Walimurid Baru', 'Lembar wawancara walimurid SDIT Madani Islamic School.'),
+         ('/wawancara2', 'Wawancara Walimurid 2', 'Lembar wawancara orang tua calon siswa baru (versi lengkap).'),
          ('/guru', 'Halaman Guru', 'Memeriksa hasil isian orang tua. Perlu kata sandi guru.')]
 (VPS / 'index.html').write_text(encoding='utf-8', newline='\n', data=vps_doc(f'''<title>Formulir Madani Islamic School</title>
 {FONTS}
@@ -151,5 +156,5 @@ main{{padding-bottom:60px}}</style>
 <div><p class="org">{ORG}</p><h1>Formulir Pendaftaran</h1><p class="who">{WHO}</p>{ADDR}</div><div class="adm"></div></div></header>
 <main class="pad-x"><div class="col"><nav class="hub" aria-label="Daftar formulir">{''.join(f'<a href="{h}"><b>{t}</b><span>{d}</span></a>' for h, t, d in CARDS)}</nav></div></main>
 <script>window.W={{modal:h=>{{const o=document.createElement('div');o.className='ov';o.id='ov';o.innerHTML='<div class="modal" role="dialog" aria-modal="true">'+h+'</div>';o.addEventListener('click',e=>{{if(e.target===o||e.target.closest('[data-close]'))o.remove();}});document.body.appendChild(o);return o;}}}};</script>'''))
-for f in ('index.html', 'formulir.html', 'wawancara.html'):
+for f in ('index.html', 'formulir.html', 'wawancara.html', 'wawancara2.html'):
     print('vps/' + f, (VPS / f).stat().st_size)

@@ -418,7 +418,7 @@ const filled = (f, src) => {
     return true;
   }
   const v = src[f.id], lain = f.other ? String(src[f.id + '_lain'] || '').trim() : 'x';
-  if (f.t === 'check') return arr(v).length > 0 && (!arr(v).includes(f.other) || !!lain);
+  if (f.t === 'check') return (f.pick ? arr(v).length === f.pick : arr(v).length > 0) && (!arr(v).includes(f.other) || !!lain);
   if (f.t === 'radio') return !!String(v || '').trim() && (v !== f.other || !!lain);
   return !!String(v || '').trim();
 };
@@ -440,7 +440,7 @@ const fieldHtml = f => {
       const multi = f.t === 'check', cur = multi ? arr(st[f.id]) : st[f.id];
       const chips = f.o.map(o => { const on = multi ? cur.includes(o) : cur === o; return `<label class="chip ${multi ? 'c' : 'r'}${on ? ' on' : ''}"><input type="${multi ? 'checkbox' : 'radio'}" name="${f.id}" data-k="${f.id}" value="${esc(o)}"${on ? ' checked' : ''}${ro}><span class="mk"></span><span>${esc(o)}</span></label>`; }).join('');
       const showO = f.other && (multi ? cur.includes(f.other) : cur === f.other);
-      return `<div class="fd${w}" data-fd="${f.id}" role="${multi ? 'group' : 'radiogroup'}" aria-labelledby="lb_${f.id}"><span class="l" id="lb_${f.id}">${esc(f.l)}${R}</span>${D}<div class="chips">${chips}</div>${f.other ? `<input class="inp other" data-k="${f.id}_lain" placeholder="${esc(f.otherL || 'Sebutkan')}" value="${esc(st[f.id + '_lain'] || '')}" aria-label="${esc(f.l + ': ' + (f.otherL || 'sebutkan'))}"${showO ? '' : ' hidden'}${ro}>` : ''}</div>`;
+      return `<div class="fd${w}" data-fd="${f.id}" role="${multi ? 'group' : 'radiogroup'}" aria-labelledby="lb_${f.id}"><span class="l" id="lb_${f.id}">${esc(f.l)}${R}</span>${D}${f.pick ? `<span class="d">Terpilih ${arr(st[f.id]).length} dari ${f.pick}</span>` : ''}${W.pickMsg === f.id ? `<div class="emsg">Maksimal ${f.pick} pilihan. Lepas salah satu dulu.</div>` : ''}<div class="chips">${chips}</div>${f.other ? `<input class="inp other" data-k="${f.id}_lain" placeholder="${esc(f.otherL || 'Sebutkan')}" value="${esc(st[f.id + '_lain'] || '')}" aria-label="${esc(f.l + ': ' + (f.otherL || 'sebutkan'))}"${showO ? '' : ' hidden'}${ro}>` : ''}</div>`;
     }
     case 'table': {
       const n = +st[f.id + '_n'] || 0;
@@ -526,6 +526,8 @@ document.addEventListener('change', e => {
   else {
     const s = new Set(arr(W.st[k])); t.checked ? s.add(t.value) : s.delete(t.value);
     if (f && f.none && t.checked) { if (t.value === f.none) { s.clear(); s.add(f.none); } else s.delete(f.none); }
+    W.pickMsg = null;
+    if (f && f.pick && s.size > f.pick) { s.delete(t.value); W.pickMsg = f.id; }
     W.st[k] = [...s];
   }
   const fd = t.closest('.fd');
