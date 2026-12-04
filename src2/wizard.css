@@ -216,3 +216,16 @@ select.inp{appearance:auto}
 
 .band .addr{margin:8px 0 0;font-size:13px;line-height:1.45;opacity:.85;display:flex;flex-direction:column;overflow-wrap:anywhere}
 .band .addr a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+
+.upl{display:grid;gap:10px}
+.upl .row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.upv{display:flex;gap:12px;align-items:center}
+.upv img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.upv .okm{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--teal) 14%,var(--bg));color:var(--teal);font-weight:800}
+.upv b{display:block;overflow-wrap:anywhere}.upv small{color:var(--mute)}
+.upb{position:relative;cursor:pointer;overflow:hidden}
+.upb input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.upb:focus-within{outline:3px solid color-mix(in srgb,var(--teal) 55%,transparent);outline-offset:2px}
+a.fl{display:inline-flex;flex-direction:column;gap:6px;color:inherit}
+a.fl img{max-width:220px;max-height:160px;border-radius:10px;border:1px solid var(--line);object-fit:contain;background:#fff}
+a.fl span{font-size:14px;text-decoration:underline}

@@ -110,11 +110,69 @@ const readBody = req => new Promise((ok, bad) => {
 });
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 
+/* ---------- berkas unggahan (KK, akte, pas foto): file terpisah di DATA_DIR/berkas ---------- */
+const BERKAS = path.join(DATA_DIR, 'berkas');
+const MAX_FILE = 8 * 1024 * 1024;          // 8 MB per berkas (gambar sudah dikecilkan di browser)
+const MAX_BERKAS_DIR = 3 * 1024 ** 3;      // batas total folder berkas: 3 GB
+const FILE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' };
+const FILE_MIME = { jpg: 'image/jpeg', png: 'image/png', pdf: 'application/pdf' };
+const MAGIC = { jpg: b => b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF, png: b => b.subarray(0, 4).toString('hex') === '89504e47', pdf: b => b.subarray(0, 5).toString() === '%PDF-' };
+const FILE_NAME = /^[a-f0-9]{24}\.(jpg|png|pdf)$/;
+const KINDS = ['kk', 'akte', 'foto'];
+const readRaw = (req, max) => new Promise((ok, bad) => {
+  let n = 0; const chunks = [];
+  req.on('data', c => { n += c.length; if (n > max) { bad({ status: 413, code: 'too_large' }); req.destroy(); } else chunks.push(c); });
+  req.on('end', () => ok(Buffer.concat(chunks)));
+  req.on('error', () => bad({ status: 400, code: 'bad_request' }));
+});
+const berkasBytes = () => { try { return fs.readdirSync(BERKAS).reduce((s, f) => { try { return s + fs.statSync(path.join(BERKAS, f)).size; } catch { return s; } }, 0); } catch { return 0; } };
+// berkas yang tidak dipakai formulir mana pun dan sudah lebih dari 7 hari dihapus (mis. unggahan yang tidak jadi disimpan)
+const sweepBerkas = () => {
+  try {
+    const used = JSON.stringify(db), now = Date.now();
+    for (const f of fs.readdirSync(BERKAS)) {
+      const p = path.join(BERKAS, f);
+      if (FILE_NAME.test(f) && now - fs.statSync(p).mtimeMs > 7 * 864e5 && !used.includes(f.slice(0, 24))) fs.unlinkSync(p);
+    }
+  } catch {}
+};
+setTimeout(sweepBerkas, 6e4).unref(); setInterval(sweepBerkas, 6 * 36e5).unref();
+
 /* ---------- API ---------- */
 const api = async (req, res, url) => {
   const ip = ipOf(req), m = req.method, route = url.pathname;
+  // unggah berkas (biner): wajib header X-Client-Id (tidak bisa dikirim dari form situs lain)
+  if (route === '/api/berkas' && m === 'POST') {
+    const cid = String(req.headers['x-client-id'] || '');
+    if (!CID.test(cid)) return send(res, 403, { code: 'permission_denied' });
+    if (limited('up:' + ip, 40, 60 * 6e4) || limited('upc:' + cid, 40, 60 * 6e4)) return send(res, 429, { code: 'rate_limited' });
+    const ext = FILE_TYPES[String(req.headers['content-type'] || '').split(';')[0].trim()];
+    if (!ext || !KINDS.includes(url.searchParams.get('k'))) return send(res, 415, { code: 'bad_type' });
+    const buf = await readRaw(req, MAX_FILE);
+    if (!buf.length || !MAGIC[ext](buf)) return send(res, 415, { code: 'bad_file' });
+    if (berkasBytes() + buf.length > MAX_BERKAS_DIR) return send(res, 507, { code: 'storage_full' });
+    fs.mkdirSync(BERKAS, { recursive: true, mode: 0o700 });
+    const id = crypto.randomBytes(12).toString('hex');
+    fs.writeFileSync(path.join(BERKAS, id + '.' + ext), buf, { mode: 0o600 });
+    return send(res, 200, { id, ext, size: buf.length });
+  }
+  // melihat berkas: hanya guru
+  const bf = /^\/api\/berkas\/([a-f0-9]{24}\.(jpg|png|pdf))$/.exec(route);
+  if (bf && m === 'GET') {
+    if (!isGuru(req)) return send(res, 403, { code: 'permission_denied' });
+    return fs.readFile(path.join(BERKAS, bf[1]), (err, buf) => {
+      if (err) return send(res, 404, { code: 'not_found' });
+      res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': FILE_MIME[bf[2]], 'Content-Disposition': 'inline', 'Cache-Control': 'private, no-store' });
+      res.end(buf);
+    });
+  }
   // hanya terima JSON dari halaman sendiri (melindungi dari form situs lain)
   if (m !== 'GET' && !String(req.headers['content-type'] || '').startsWith('application/json')) return send(res, 415, { code: 'json_only' });
+  if (bf && m === 'DELETE') {
+    if (!isGuru(req)) return send(res, 403, { code: 'permission_denied' });
+    try { fs.unlinkSync(path.join(BERKAS, bf[1])); } catch {}
+    return send(res, 200, { ok: true });
+  }
 
   if (route === '/api/me' && m === 'GET') return send(res, 200, { guru: isGuru(req) });
   if (route === '/api/login' && m === 'POST') {

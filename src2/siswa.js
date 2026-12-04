@@ -84,6 +84,11 @@ const build = SMP => [
     K('hobi', 'Hobi', ['Olahraga', 'Membaca', 'Travelling', 'Kesenian', 'Menulis', 'Fotografi', 'Tidak ada'], { none: 'Tidak ada' }),
     K('prog', 'Program Khusus', ['Bahasa', 'IT', 'Lifeskill', 'Dll', 'Tidak ada'], { other: 'Dll', none: 'Tidak ada' })
   ] }] : []),
+  ...(window.VPS ? [{ title: 'Berkas Pendukung', short: 'Berkas', desc: 'Unggah foto atau hasil scan berkas berikut. Ukuran file bebas: gambar otomatis dikecilkan agar tetap terbaca dan cepat terkirim.', fields: [
+    { t: 'file', id: 'f_kk', kind: 'kk', accept: 'image/*,application/pdf', l: 'Kartu Keluarga (KK)', d: 'Pastikan seluruh halaman terlihat dan tulisannya jelas.' },
+    { t: 'file', id: 'f_akte', kind: 'akte', accept: 'image/*,application/pdf', l: 'Akte Kelahiran siswa', d: 'Pastikan seluruh halaman terlihat dan tulisannya jelas.' },
+    { t: 'file', id: 'f_foto', kind: 'foto', accept: 'image/*', l: 'Pas foto siswa', d: 'Foto wajah terbaru, latar polos. Boleh langsung difoto dari HP.' }
+  ] }] : []),
   { title: 'Pengesahan', short: 'Tanda tangan', fields: [
     { t: 'stmt', d: F.sign },
     T('ttd_tgl', 'Payakumbuh, tanggal', 'half', { type: 'date', req: 1 }),
@@ -109,6 +114,8 @@ F.sentMsg = st => `Tersimpan. Formulir atas nama ${String(st.nama).trim()} sudah
 F.entrySrc = en => ({ ...(en.data || {}), __sig: en.sig || '', __form: en.form || 'tksd' });
 F.remove = async (r, en) => {
   const ref = r.db.doc('kiriman/' + en.owner), snap = await ref.get(), d = { ...(snap.data() || {}) }, m = { ...(d.entri || {}) };
+  const dt = en.data || {};
+  for (const k of ['f_kk', 'f_akte', 'f_foto']) { const x = dt[k]; if (x && x.id && x.ext) { try { await window.VPS.call('DELETE', '/api/berkas/' + x.id + '.' + x.ext, {}); } catch {} } }
   delete m[en.id]; await ref.set({ ...d, entri: m });
 };
 F.csvRows = E => {

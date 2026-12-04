@@ -111,6 +111,7 @@ Data dan kata sandi guru tidak terhapus.
 
 **Lokasi data dan cadangan**
 - Data: `/opt/formulir/data/store.json`
+- Berkas unggahan (KK, akte kelahiran, pas foto): `/opt/formulir/data/berkas/`. Hanya guru yang bisa membukanya lewat halaman guru. Berkas yang dihapus bersama formulirnya ikut terhapus.
 - Cadangan harian: `/opt/formulir/backup/` (disimpan 30 hari)
 - Sebaiknya sesekali unduh folder `backup` lewat WinSCP ke komputer sekolah.
 

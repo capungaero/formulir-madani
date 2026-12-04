@@ -18,6 +18,7 @@ const valOf = (f, src) => {
   if (f.t === 'text' || f.t === 'area') return String(v || '').trim() && (f.type === 'date' ? tglISO(v) : String(v).trim());
   if (f.t === 'radio') { if (!v) return ''; const lain = String(src[f.id + '_lain'] || '').trim(); return v === f.other && lain ? `${v.replace(/\s*:\s*$/, '')}: ${lain}` : v; }
   if (f.t === 'check') { const lain = String(src[f.id + '_lain'] || '').trim(); return arr(v).map(o => o === f.other && lain ? `${o}: ${lain}` : o).join(', '); }
+  if (f.t === 'file') return v && v.id ? 'Terunggah: ' + (v.name || 'berkas') : '';
   return '';
 };
 const rowsOf = (step, src) => {
@@ -27,7 +28,7 @@ const rowsOf = (step, src) => {
     if (f.t === 'table') {
       const n = +src[f.id + '_n'] || 0; if (n) out.push([f.l + ' – jumlah', n + ' orang']);
       arr(src[f.id]).slice(0, n).forEach((r, i) => { const t = [r && r.nama, r && r.umur && (r.umur + (/^\d+$/.test(r.umur) ? ' th' : '')), r && r.pend].filter(Boolean).join(', '); if (t) out.push([`${f.l} ${i + 1}`, t]); });
-    } else if (f.id && f.t !== 'sig') { const v = valOf(f, src); if (v) out.push([f.l, v]); }
+    } else if (f.id && f.t !== 'sig') { const v = valOf(f, src); if (v) out.push(f.t === 'file' ? [f.l, v, src[f.id]] : [f.l, v]); }
   }
   return out;
 };
@@ -37,6 +38,7 @@ const steps = src => F.steps(src);
 const isReq = (f, src = W.st) => !(f.t === 'sub' || f.t === 'note' || f.t === 'stmt' || f.t === 'copy' || f.opt || (f.when && !f.when(src)) || (f.optIf && f.optIf(src)));
 const filled = (f, src) => {
   if (f.t === 'sig') return !!src.__sig;
+  if (f.t === 'file') return !!(src[f.id] && src[f.id].id);
   if (f.t === 'table') {
     const c = src[f.id + '_n']; if (c === undefined || c === null || c === '') return false;
     const n = Math.min(12, +c || 0), rows = arr(src[f.id]);
@@ -72,6 +74,14 @@ const fieldHtml = f => {
       const n = +st[f.id + '_n'] || 0;
       return `<div class="fd" data-fd="${f.id}"><label class="l" for="c_${f.id}">${esc(f.l)}${R}</label>${D}<div class="cnt"><input class="inp" id="c_${f.id}" type="number" min="0" max="12" inputmode="numeric" data-cnt="${f.id}" value="${n || ''}" placeholder="0"${ro}><span>orang, yaitu:</span></div><div class="sd" id="sd_${f.id}">${tableRows(f)}</div></div>`;
     }
+    case 'file': {
+      const v = st[f.id], u = (W.up || {})[f.id] || {}, pv = (W.prev || {})[f.id], has = !!(v && v.id);
+      return `<div class="fd" data-fd="${f.id}"><span class="l" id="lb_${f.id}">${esc(f.l)}${R}</span>${D}<div class="upl">
+        ${has ? `<div class="upv">${pv ? `<img src="${pv}" alt="">` : '<span class="okm" aria-hidden="true">✓</span>'}<div><b>${esc(v.name || 'Berkas')}</b><small>Sudah terunggah${v.size ? ' · ' + kb(v.size) : ''}</small></div></div>` : ''}
+        ${u.busy ? '<div class="status" role="status">Mengunggah dan mengecilkan file… mohon tunggu.</div>' : ''}${u.err ? `<div class="status err" role="alert">${esc(u.err)}</div>` : ''}
+        ${W.viewing ? '' : `<div class="row"><label class="btn ghost upb"><input type="file" data-file="${f.id}" accept="${esc(f.accept)}" aria-labelledby="lb_${f.id}"${u.busy ? ' disabled' : ''}>${u.busy ? 'Mengunggah…' : has ? 'Ganti file' : f.kind === 'foto' ? 'Pilih foto / ambil foto' : 'Pilih file / ambil foto'}</label>${has && !u.busy ? `<button type="button" class="lnk" data-fclear="${f.id}">Hapus</button>` : ''}</div>`}
+      </div></div>`;
+    }
     case 'sig': return `<div class="fd" data-fd="__sig"><span class="l">Tanda tangan orangtua/wali${R}</span><span class="d">Gunakan jari (HP) atau mouse untuk menandatangani di dalam kotak.</span><div class="sigbox" id="sigbox"><span class="base"></span><canvas aria-label="Kotak tanda tangan digital"></canvas><span class="hint">Tanda tangan di sini</span><button type="button" class="clr">Hapus</button></div></div>`;
   }
   return '';
@@ -84,12 +94,19 @@ const tableRows = f => {
   return h;
 };
 
+/* ---------- berkas: tampilan ---------- */
+const kb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+W.fileHtml = v => {
+  const u = '/api/berkas/' + encodeURIComponent(v.id) + '.' + encodeURIComponent(v.ext), img = v.ext !== 'pdf';
+  return `<a class="fl" href="${u}" target="_blank" rel="noopener">${img ? `<img src="${u}" alt="${esc(v.name || 'Berkas')}" loading="lazy">` : ''}<span>${img ? 'Buka ukuran penuh' : 'Buka PDF'}${v.name ? ' · ' + esc(v.name) : ''}${v.size ? ' · ' + kb(v.size) : ''}</span></a>`;
+};
+
 /* ---------- summary ---------- */
 W.summaryHtml = (src, withEdit) => {
   const S = steps(src);
   return '<div class="sum">' + S.filter(s => s.kind !== 'sum').map(s => {
     const i = S.indexOf(s), rows = rowsOf(s, src), sig = (s.fields || []).some(f => f.t === 'sig');
-    return `<section class="sec"><h3><span>${esc(s.title)}</span>${withEdit ? `<button type="button" class="lnk" data-go="${i}">Ubah</button>` : ''}</h3>${rows.length ? `<dl>${rows.map(([l, v]) => `<dt>${esc(l)}</dt><dd>${esc(v)}</dd>`).join('')}${sig ? `<dt>Tanda tangan</dt><dd>${src.__sig ? `<img src="${esc(src.__sig)}" alt="Tanda tangan">` : '<span style="color:var(--err)">Belum ditandatangani</span>'}</dd>` : ''}</dl>` : '<div class="none">Belum diisi.</div>'}</section>`;
+    return `<section class="sec"><h3><span>${esc(s.title)}</span>${withEdit ? `<button type="button" class="lnk" data-go="${i}">Ubah</button>` : ''}</h3>${rows.length ? `<dl>${rows.map(([l, v, fo]) => `<dt>${esc(l)}</dt><dd>${fo && fo.id && !withEdit ? W.fileHtml(fo) : esc(v)}</dd>`).join('')}${sig ? `<dt>Tanda tangan</dt><dd>${src.__sig ? `<img src="${esc(src.__sig)}" alt="Tanda tangan">` : '<span style="color:var(--err)">Belum ditandatangani</span>'}</dd>` : ''}</dl>` : '<div class="none">Belum diisi.</div>'}</section>`;
   }).join('') + '</div>';
 };
 
@@ -159,6 +176,52 @@ document.addEventListener('click', e => {
   }
   const c = e.target.closest('[data-copy]');
   if (c && !W.viewing) { const p = c.dataset.copy; ['rt', 'rw', 'kel', 'kec', 'kota', 'prov', 'pos'].forEach(x => { if (W.st['s_' + x]) W.st[p + x] = W.st['s_' + x]; }); W.render(); saveDraft(); }
+});
+/* ---------- unggah berkas: gambar dikecilkan otomatis di browser, PDF dikirim apa adanya ---------- */
+W.up = {}; W.prev = {};
+const resetFiles = () => { Object.values(W.prev).forEach(u => u && URL.revokeObjectURL(u)); W.up = {}; W.prev = {}; };
+W.resetFiles = resetFiles;
+const toJpeg = (cv, q) => new Promise(r => cv.toBlob(r, 'image/jpeg', q));
+const shrink = async (file, edge, limit) => {
+  let bmp; try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { bmp = await createImageBitmap(file); }
+  let out = null;
+  for (const [e, q] of [[edge, .82], [edge, .7], [edge * .8, .65], [edge * .65, .6]]) {
+    const sc = Math.min(1, e / Math.max(bmp.width, bmp.height)), w = Math.max(1, Math.round(bmp.width * sc)), h = Math.max(1, Math.round(bmp.height * sc));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.drawImage(bmp, 0, 0, w, h);
+    out = await toJpeg(cv, q); if (!out) throw new Error('encode');
+    if (out.size <= limit) break;
+  }
+  if (bmp.close) bmp.close();
+  return out;
+};
+const UP_ERR = { rate_limited: 'Terlalu banyak unggahan. Coba lagi beberapa menit lagi.', storage_full: 'Penyimpanan sekolah penuh. Silakan hubungi pihak sekolah.', too_large: 'File terlalu besar. Pilih foto atau scan dengan ukuran lebih kecil.', http_413: 'File terlalu besar. Pilih foto atau scan dengan ukuran lebih kecil.', bad_file: 'Isi file tidak dikenali. Pilih foto JPG/PNG atau PDF.', bad_type: 'Format file tidak didukung. Pilih foto JPG/PNG atau PDF.' };
+document.addEventListener('change', async e => {
+  const t = e.target; if (!t.matches || !t.matches('input[data-file]') || W.viewing) return;
+  const id = t.dataset.file, file = t.files && t.files[0]; t.value = '';
+  const f = steps(W.st).flatMap(x => x.fields || []).find(x => x.id === id);
+  if (!f || !file || (W.up[id] && W.up[id].busy)) return;
+  W.up[id] = { busy: 1 }; W.render();
+  try {
+    let blob = file;
+    if (file.type === 'application/pdf' && f.kind !== 'foto') { if (file.size > 8 * 1024 * 1024) throw { msg: 'File PDF terlalu besar (maksimal 8 MB). Foto saja halamannya, atau scan dengan ukuran lebih kecil.' }; }
+    else if (file.type.startsWith('image/')) {
+      try { blob = await shrink(file, f.kind === 'foto' ? 1000 : 2000, f.kind === 'foto' ? 350 * 1024 : 1000 * 1024); }
+      catch { throw { msg: 'Foto tidak bisa dibaca. Coba foto ulang, atau pilih file berformat JPG atau PNG.' }; }
+    } else throw { msg: f.kind === 'foto' ? 'Pas foto harus berupa gambar (JPG atau PNG).' : 'Format file tidak didukung. Pilih foto (JPG/PNG) atau PDF.' };
+    const j = await window.VPS.upload(f.kind, blob);
+    W.st[id] = { id: j.id, ext: j.ext, name: file.name, size: j.size };
+    if (W.prev[id]) URL.revokeObjectURL(W.prev[id]);
+    W.prev[id] = blob.type.startsWith('image/') ? URL.createObjectURL(blob) : '';
+    delete W.up[id]; saveDraft();
+  } catch (err) { W.up[id] = { err: (err && err.msg) || UP_ERR[err && err.code] || 'Gagal mengunggah. Periksa koneksi internet lalu coba lagi.' }; }
+  W.render();
+});
+document.addEventListener('click', e => {
+  const c = e.target.closest('[data-fclear]'); if (!c || W.viewing) return;
+  const id = c.dataset.fclear; delete W.st[id]; delete W.up[id];
+  if (W.prev[id]) { URL.revokeObjectURL(W.prev[id]); delete W.prev[id]; }
+  W.render(); saveDraft();
 });
 $('#prev').onclick = () => W.go(W.cur - 1);
 $('#next').onclick = () => {
@@ -357,7 +420,7 @@ const wireActions = () => {
     try { await F.send(r, W.st); sent = F.sentMsg(W.st); }
     catch (e) { W.sending = false; if (W.toWa()) return; W.msg((F.failMsg || 'Belum bisa disimpan') + ' (' + ((e && (e.code || e.message)) || e) + ').', 'err'); b.textContent = F.sendLabel; b.disabled = false; return; }
     /* setelah tersimpan: kosongkan semua isian dan kembali ke langkah 1 supaya bisa mengisi lagi */
-    clearTimeout(tm); W.st = {}; F.init && F.init(W.st); W.done = false; W.sending = false;
+    clearTimeout(tm); W.st = {}; F.init && F.init(W.st); W.done = false; W.sending = false; W.resetFiles();
     W.go(0); clearTimeout(tm);
     try { localStorage.removeItem('draft:' + F.key); } catch {}
     const ov = W.modal(`<h2>Tersimpan ✓</h2><p class="subt">${esc(sent)}</p><div class="row" style="margin-top:12px"><button class="btn" type="button" data-close id="btnBaru">Isi formulir baru</button></div>`);

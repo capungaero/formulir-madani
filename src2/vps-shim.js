@@ -54,5 +54,11 @@ const collection = c => {
 const db = { doc, collection };
 const user = { canEdit: async () => !!(await meP).guru, can: async () => true, id: async () => cid, isOwner: async () => !!(await meP).guru };
 window.claude = { use: async n => ({ db, user })[n] || null };
-window.VPS = { meP, call };
+const upload = async (kind, blob) => {
+  const r = await fetch('/api/berkas?k=' + encodeURIComponent(kind), { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': blob.type, 'X-Client-Id': cid }, body: blob });
+  let j = null; try { j = await r.json(); } catch {}
+  if (!r.ok) throw { code: (j && j.code) || ('http_' + r.status), message: 'Server menjawab ' + r.status };
+  return j;
+};
+window.VPS = { meP, call, upload };
 }

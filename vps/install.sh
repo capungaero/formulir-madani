@@ -98,6 +98,9 @@ cat > /etc/cron.daily/formulir-backup <<EOF
 #!/bin/sh
 [ -f $APP/data/store.json ] && cp $APP/data/store.json $APP/backup/store-\$(date +%F).json
 find $APP/backup -name 'store-*.json' -mtime +30 -delete
+# berkas unggahan (KK, akte, pas foto): salin yang baru, tanpa menimpa
+[ -d $APP/data/berkas ] && mkdir -p $APP/backup/berkas && cp -un $APP/data/berkas/* $APP/backup/berkas/ 2>/dev/null
+exit 0
 EOF
 chmod 755 /etc/cron.daily/formulir-backup
 
@@ -107,7 +110,7 @@ server {
     listen 80;
     listen [::]:80;
     server_name $DOMAIN;
-    client_max_body_size 4m;
+    client_max_body_size 12m;
 
     location / {
         proxy_pass http://127.0.0.1:$PORT;
