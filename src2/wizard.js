@@ -321,8 +321,14 @@ const wireActions = () => {
     if (!r.db || !r.id) { if (!W.toWa()) W.msg(F.noDbMsg || 'Penyimpanan tidak tersedia di tampilan ini.', 'err'); return; }
     b.disabled = true; b.textContent = 'Menyimpan…';
     try {
-      await F.send(r, W.st); W.msg(F.sentMsg(W.st), 'ok'); b.textContent = 'Tersimpan ✓';
-      if (F.sendAlways) { W.done = true; try { localStorage.removeItem('draft:' + F.key); } catch {} }
+      await F.send(r, W.st);
+      const sent = F.sentMsg(W.st);
+      /* setelah tersimpan: kosongkan semua isian dan kembali ke langkah 1 supaya bisa mengisi lagi */
+      clearTimeout(tm); W.st = {}; F.init && F.init(W.st); W.done = false;
+      try { localStorage.removeItem('draft:' + F.key); } catch {}
+      W.go(0);
+      const ov = W.modal(`<h2>Tersimpan ✓</h2><p class="subt">${esc(sent)}</p><div class="row" style="margin-top:12px"><button class="btn" type="button" data-close id="btnBaru">Isi formulir baru</button></div>`);
+      const nb = ov.querySelector('#btnBaru'); if (nb) nb.focus();
     } catch (e) { if (W.toWa()) return; W.msg((F.failMsg || 'Belum bisa disimpan') + ' (' + ((e && (e.code || e.message)) || e) + ').', 'err'); b.textContent = F.sendLabel; b.disabled = false; }
   };
 };
