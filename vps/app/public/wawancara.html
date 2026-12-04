@@ -804,6 +804,12 @@ W.boot = () => {
 /* Tombol "Masuk guru" / "Keluar" di bagian ungu (versi VPS). */
 const adm = document.querySelector('.band .adm');
 if (adm) {
+  if (location.pathname.replace(/\/+$/, '')) {
+    const h = document.createElement('a');
+    h.href = '/'; h.className = 'bbtn'; h.textContent = '‹ Beranda';
+    h.style.cssText = 'display:inline-flex;align-items:center;text-decoration:none';
+    adm.prepend(h);
+  }
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'bbtn'; b.textContent = 'Masuk guru';
   adm.appendChild(b);
