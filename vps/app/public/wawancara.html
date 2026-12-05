@@ -479,7 +479,7 @@ const rowsOf = (step, src) => {
 W.rowsOf = rowsOf;
 const steps = src => F.steps(src);
 /* Semua kolom wajib diisi, kecuali: judul/catatan, kolom yang disembunyikan (when), atau yang boleh kosong pada kondisi tertentu (optIf). */
-const isReq = (f, src = W.st) => !(f.t === 'sub' || f.t === 'note' || f.t === 'stmt' || f.t === 'copy' || f.opt || (f.when && !f.when(src)) || (f.optIf && f.optIf(src)));
+const isReq = (f, src = W.st) => F.reqOnly ? !!f.req : !(f.t === 'sub' || f.t === 'note' || f.t === 'stmt' || f.t === 'copy' || f.opt || (f.when && !f.when(src)) || (f.optIf && f.optIf(src)));
 const filled = (f, src) => {
   if (f.t === 'sig') return !!src.__sig;
   if (f.t === 'file') return !!(src[f.id] && src[f.id].id);

@@ -1,5 +1,6 @@
 {
 const F = window.FORM;
+F.reqOnly = true; /* formulir siswa: hanya kolom ber-req (identitas dan tanda tangan) yang wajib */
 const T = (id, l, w, o = {}) => ({ t: 'text', id, l, w, ...o });
 const R = (id, l, o, x = {}) => ({ t: 'radio', id, l, o, ...x });
 const K = (id, l, o, x = {}) => ({ t: 'check', id, l, o, ...x });
@@ -35,7 +36,7 @@ const ortu = (p, N, wali) => {
 };
 
 const build = SMP => [
-  { title: 'Identitas Siswa', short: 'Identitas', desc: 'Data pribadi calon siswa. Semua kolom bertanda * wajib diisi. Bila tidak ada atau tidak berlaku, isi tanda "-" (untuk kolom angka, isi 0).', fields: [
+  { title: 'Identitas Siswa', short: 'Identitas', desc: 'Data pribadi calon siswa. Kolom bertanda * wajib diisi.', fields: [
     R('jenjang', 'Mendaftar ke jenjang', SMP ? ['SMP', 'SMA'] : ['TK', 'SD'], { req: 1 }),
     T('nama', 'Nama Lengkap', '', { req: 1 }), T('panggil', 'Nama Panggilan', 'half'),
     R('jk', 'Jenis Kelamin', ['Laki - Laki', 'Perempuan'], { req: 1, w: 'half' }),
