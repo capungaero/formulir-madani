@@ -90,7 +90,7 @@ const readEd = (box, f) => {
   const v = $q('[data-ev="v"]').value; p[f.id] = f.t === 'area' || !f.type || f.type === 'text' ? v.trim() : v; return p;
 };
 const isEmpty = (f, p) => f.t === 'table' ? false : f.t === 'check' ? !p[f.id].length : !String(p[f.id] || '').trim();
-const item = (label, valHtml, d) => { const i = d ? ED.push(d) - 1 : -1; return `<dt>${esc(label)}</dt><dd data-di="${i}"><span class="vv">${valHtml}</span>${d ? ' <button type="button" class="lnk ebtn" data-ed="' + i + '">Ubah</button>' : ''}</dd>`; };
+const item = (label, valHtml, d) => { const i = d ? ED.push(d) - 1 : -1; return `<dt>${esc(label)}</dt><dd data-di="${i}"><span class="vv">${valHtml}</span>${d ? '<button type="button" class="ebtn" data-ed="' + i + '" aria-label="Ubah isian ini" title="Ubah">✎</button>' : ''}</dd>`; };
 const secE = (title, items) => `<section class="sec"><h3><span>${esc(title)}</span></h3>${items.length ? `<dl>${items.join('')}</dl>` : '<div class="none">Belum diisi.</div>'}</section>`;
 const fieldItems = (fields, src, mk) => { const out = []; for (const f of fields || []) { if (f.when && !f.when(src)) continue; if (f.t === 'sig') { out.push(`<dt>Tanda tangan</dt><dd>${src.__sig ? `<img src="${esc(src.__sig)}" alt="Tanda tangan">` : '<span style="color:var(--err)">Belum ditandatangani</span>'}</dd>`); continue; } if (SKIP.has(f.t) || !f.id) continue; out.push(item(f.l, dispVal(f, src), f.t === 'file' ? null : mk(f))); } return out; };
 const top = (p, keys) => { const o = {}; keys.forEach(k => { if (p[k] !== undefined) o[k] = String(p[k]).trim(); }); return o; };
