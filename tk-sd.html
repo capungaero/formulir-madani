@@ -723,16 +723,18 @@ W.pdfBlob = (src, when, extra) => {
     section(s.title, s.qa ? s.qa(src) : null, s.qa ? null : rowsOf(s, src));
   }
   if (F.sign) {
-    need(80);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    const p = doc.splitTextToSize(pdfSafe(F.sign), WD);
+    need(p.length * 4.8 + 50); /* tinggi blok pengesahan sebenarnya, supaya ikut di halaman yang sama bila masih muat */
     doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); T('PENGESAHAN', M); y += 6;
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
-    const p = doc.splitTextToSize(pdfSafe(F.sign), WD); doc.text(p, M, y); y += p.length * 4.8 + 8;
+    doc.text(p, M, y); y += p.length * 4.8 + 5;
     const cx = 150;
     T('Payakumbuh, ' + (tglISO(src.ttd_tgl) || '.................'), cx, { align: 'center' }); y += 5;
     T('Mengetahui dan Menyetujui', cx, { align: 'center' }); y += 5;
     T('Orangtua/wali siswa', cx, { align: 'center' }); y += 2;
-    if (src.__sig) { try { doc.addImage(src.__sig, 'PNG', cx - 30, y, 60, 26); } catch {} }
-    y += 30;
+    if (src.__sig) { try { doc.addImage(src.__sig, 'PNG', cx - 26, y, 52, 22.5); } catch {} }
+    y += 25;
     doc.setFont('helvetica', 'bold'); T('( ' + (String(src.ttd_nama || '').trim() || '................................') + ' )', cx, { align: 'center' });
   }
   /* bagian tambahan (mis. hasil wawancara) pada halaman guru: tiap bagian mulai di halaman baru */
