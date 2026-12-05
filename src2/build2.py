@@ -86,10 +86,12 @@ combo = {'key': 'v2-tksd', 'variant': 'tksd', 'short': 'Formulir TK-SD', 'pdfTit
          'noDbMsg': 'Formulir belum bisa disimpan: link ini perlu dibuka dengan akun yang diberi akses oleh sekolah. Silakan hubungi pihak sekolah.',
          'failMsg': 'Formulir belum bisa disimpan. Akun Anda belum diberi izin menyimpan oleh sekolah; silakan hubungi pihak sekolah'}
 guru_js = (SRC / 'guru.js').read_text(encoding='utf-8')
+waw2_guru = waw2.replace('const F = window.FORM;', 'const F = window.WAW2 = {};', 1)  # skema wawancara 2 untuk tampilan gabungan di halaman guru
+assert 'window.WAW2' in waw2_guru
 kota_js = (SRC / 'kota.js').read_text(encoding='utf-8')
 route_js = (SRC / 'route.js').read_text(encoding='utf-8')
 (OUT / 'tk-sd.html').write_text(encoding='utf-8', newline='\n', data=page('Formulir Siswa', ORG, 'Data Pribadi Siswa', WHO, LOGOS, combo, siswa,
-                                     boot=f'<script>{KOTA_JS}</script>\n<script>{kota_js}</script>\n<script>{guru_js}</script>\n<script>{route_js}</script>'))
+                                     boot=f'<script>{KOTA_JS}</script>\n<script>{kota_js}</script>\n<script>{waw2_guru}</script>\n<script>{guru_js}</script>\n<script>{route_js}</script>'))
 BASE = 'https://claude.ai/artifact/TZfPK3UzusKNF87DYMrUTj'
 (OUT / 'smp-sma.html').write_text(encoding='utf-8', newline='\n', data=f'''<title>Formulir SMP-SMA</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -133,7 +135,7 @@ combo_vps = {**combo, 'guruDenied': GURU_DENIED,
              'noDbMsg': 'Formulir belum bisa disimpan karena server tidak dapat dihubungi. Periksa koneksi internet lalu coba lagi.',
              'failMsg': 'Formulir belum bisa disimpan. Periksa koneksi internet lalu coba lagi'}
 (VPS / 'formulir.html').write_text(encoding='utf-8', newline='\n', data=vps_doc(page('Formulir Siswa', ORG, 'Data Pribadi Siswa', WHO, LOGOS, combo_vps, siswa,
-                                   boot=f'<script>{KOTA_JS}</script>\n<script>{kota_js}</script>\n<script>{guru_js}</script>\n<script>{route_js}</script>')))
+                                   boot=f'<script>{KOTA_JS}</script>\n<script>{kota_js}</script>\n<script>{waw2_guru}</script>\n<script>{guru_js}</script>\n<script>{route_js}</script>')))
 (VPS / 'wawancara.html').write_text(encoding='utf-8', newline='\n', data=vps_doc(page('Wawancara Walimurid Baru', 'SDIT Madani Islamic School', 'Wawancara Walimurid Baru', WHO,
                                     [LOGOS[1]], waw_cfg, waw, btns, ' waw')))
 waw2_cfg = {**waw_cfg, 'key': 'v2-waw2', 'short': 'Wawancara Walimurid 2'}

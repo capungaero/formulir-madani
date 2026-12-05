@@ -260,6 +260,9 @@ select.inp{appearance:auto}
 .gt tr:hover td{background:var(--soft)}
 .pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:650;white-space:nowrap}
 .pill.ok{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.pill.none{background:var(--soft);color:var(--mute)}
+.gpart{font-size:19px;letter-spacing:-.01em;margin:26px 0 8px;padding-top:14px;border-top:2px solid var(--line)}
+.gnote.orph{margin-top:18px;display:grid;gap:8px}.gnote.orph small{color:var(--mute)}
 .pill.wait{background:color-mix(in srgb,var(--orange) 13%,transparent);color:var(--orange)}
 .gempty{border:1.5px dashed var(--line);border-radius:14px;padding:34px 20px;text-align:center;display:grid;gap:6px;color:var(--mute)}
 .gempty b{color:var(--ink);font-size:17px}
@@ -740,7 +743,7 @@ W.csv = rows => '﻿' + rows.map(r => r.map(v => { const s = String(v ?? ''); re
 /* ---------- PDF (clean document, built from the answers) ---------- */
 const pdfTitle = src => src && src.jenjang && F.pdfTitle.length > 1 ? [F.pdfTitle[0], 'Jenjang ' + src.jenjang] : F.pdfTitle;
 const pdfSafe = s => String(s ?? '').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/[^\x09\x0a\x20-\x7e\xa0-\xff–—‘’“”•…]/g, '');
-W.pdfBlob = (src, when) => {
+W.pdfBlob = (src, when, extra) => {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   const M = 16, WD = 210 - 2 * M; let y = 12;
@@ -753,14 +756,12 @@ W.pdfBlob = (src, when) => {
   if (when) { T('Dikirim: ' + waktuIndo(when), 105, { align: 'center' }); y += 4; }
   doc.setTextColor(0); y += 4;
   const S = steps(src).filter(s => s.kind !== 'sum');
-  for (const s of S) {
-    const sig = (s.fields || []).some(f => f.t === 'sig');
-    if (sig) continue;
+  const section = (title, qa, rows) => {
     need(14);
     doc.setFillColor(240, 232, 248); doc.rect(M, y - 4.6, WD, 7, 'F');
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); T(s.title.toUpperCase(), M + 2.5); y += 6.5;
-    if (s.qa) {
-      s.qa(src).forEach(([n, q, a]) => {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); T(title.toUpperCase(), M + 2.5); y += 6.5;
+    if (qa) {
+      qa.forEach(([n, q, a]) => {
         doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
         const ql = doc.splitTextToSize(pdfSafe(q), WD - 8);
         doc.setFont('helvetica', 'normal');
@@ -769,11 +770,10 @@ W.pdfBlob = (src, when) => {
         doc.setFont('helvetica', 'bold'); doc.text(n + '.', M + 1, y); doc.text(ql, M + 8, y); y += ql.length * 4.8;
         doc.setFont('helvetica', 'normal'); doc.setTextColor(16, 34, 107); doc.text(al, M + 8, y); doc.setTextColor(0); y += al.length * 4.8 + 3;
       });
-      y += 2; continue;
+      y += 2; return;
     }
-    const rows = rowsOf(s, src);
     doc.setFontSize(9.5);
-    if (!rows.length) { doc.setFont('helvetica', 'italic'); doc.setTextColor(120); T('(tidak diisi)', M + 2.5); doc.setTextColor(0); y += 7; continue; }
+    if (!rows.length) { doc.setFont('helvetica', 'italic'); doc.setTextColor(120); T('(tidak diisi)', M + 2.5); doc.setTextColor(0); y += 7; return; }
     for (const [l, v] of rows) {
       doc.setFont('helvetica', 'normal');
       const ll = doc.splitTextToSize(pdfSafe(l), 58), vl = doc.splitTextToSize(pdfSafe(v), WD - 66);
@@ -783,6 +783,10 @@ W.pdfBlob = (src, when) => {
       y += h;
     }
     y += 4;
+  };
+  for (const s of S) {
+    if ((s.fields || []).some(f => f.t === 'sig')) continue;
+    section(s.title, s.qa ? s.qa(src) : null, s.qa ? null : rowsOf(s, src));
   }
   if (F.sign) {
     need(80);
@@ -797,12 +801,21 @@ W.pdfBlob = (src, when) => {
     y += 30;
     doc.setFont('helvetica', 'bold'); T('( ' + (String(src.ttd_nama || '').trim() || '................................') + ' )', cx, { align: 'center' });
   }
+  /* bagian tambahan (mis. hasil wawancara) pada halaman guru: tiap bagian mulai di halaman baru */
+  for (const p of extra || []) {
+    doc.addPage(); y = 16;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(13); T(p.title, 105, { align: 'center' }); y += 6;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(110);
+    if (p.when) { T('Dikirim: ' + waktuIndo(p.when), 105, { align: 'center' }); y += 4; }
+    doc.setTextColor(0); y += 4;
+    p.sections.forEach(x => section(x.title, x.qa || null, x.qa ? null : x.rows));
+  }
   return doc.output('blob');
 };
 W.fileBase = src => (F.short + ' - ' + (String(src[F.nameKey] || '').trim() || 'tanpa nama')).replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80);
-W.pdf = async (src, when) => {
+W.pdf = async (src, when, extra) => {
   if (!window.jspdf) { W.msg('Pustaka PDF masih dimuat, coba lagi sebentar.', 'err'); return; }
-  try { await W.save(W.fileBase(src) + '.pdf', W.pdfBlob(src, when)); } catch (e) { W.msg('Gagal membuat PDF: ' + ((e && e.message) || e), 'err'); }
+  try { await W.save(W.fileBase(src) + '.pdf', W.pdfBlob(src, when, extra)); } catch (e) { W.msg('Gagal membuat PDF: ' + ((e && e.message) || e), 'err'); }
 };
 
 /* ---------- WhatsApp text ---------- */
