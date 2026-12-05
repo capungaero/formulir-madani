@@ -747,7 +747,7 @@ W.pdfBlob = (src, when, extra) => {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   const M = 16, WD = 210 - 2 * M; let y = 12;
-  const need = h => { if (y + h > 284) { doc.addPage(); y = 16; } };
+  const need = h => { if (y + h > 289) { doc.addPage(); y = 13; } };
   const T = (txt, x, opt) => doc.text(pdfSafe(txt), x, y, opt);
   if (F.kop) { const h = WD * (window.KOP_R || 166 / 961); doc.addImage(window.KOP, 'JPEG', M, y, WD, h); y += h + 7; } else y += 6;
   doc.setFont('helvetica', 'bold'); doc.setFontSize(13);
@@ -757,7 +757,7 @@ W.pdfBlob = (src, when, extra) => {
   doc.setTextColor(0); y += 4;
   const S = steps(src).filter(s => s.kind !== 'sum');
   const section = (title, qa, rows) => {
-    need(14);
+    need(26);
     doc.setFillColor(240, 232, 248); doc.rect(M, y - 4.6, WD, 7, 'F');
     doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); T(title.toUpperCase(), M + 2.5); y += 6.5;
     if (qa) {
@@ -803,7 +803,7 @@ W.pdfBlob = (src, when, extra) => {
   }
   /* bagian tambahan (mis. hasil wawancara) pada halaman guru: tiap bagian mulai di halaman baru */
   for (const p of extra || []) {
-    doc.addPage(); y = 16;
+    doc.addPage(); y = 13;
     doc.setFont('helvetica', 'bold'); doc.setFontSize(13); T(p.title, 105, { align: 'center' }); y += 6;
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(110);
     if (p.when) { T('Dikirim: ' + waktuIndo(p.when), 105, { align: 'center' }); y += 4; }
