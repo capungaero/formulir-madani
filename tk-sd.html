@@ -189,6 +189,8 @@ select.inp{appearance:auto}
 .pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:650;white-space:nowrap}
 .pill.ok{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
 .pill.none{background:var(--soft);color:var(--mute)}
+.ebtn{margin-left:8px;font-size:13px;font-weight:650;white-space:nowrap}
+.ged{display:grid;gap:10px;font-weight:500;margin:4px 0 6px}.ged .row{display:flex;gap:8px;flex-wrap:wrap}.ged .sd{display:grid;gap:8px}
 .gpart{font-size:19px;letter-spacing:-.01em;margin:26px 0 8px;padding-top:14px;border-top:2px solid var(--line)}
 .gnote.orph{margin-top:18px;display:grid;gap:8px}.gnote.orph small{color:var(--mute)}
 .pill.wait{background:color-mix(in srgb,var(--orange) 13%,transparent);color:var(--orange)}
@@ -1098,7 +1100,7 @@ const FORMS = {
   tksd: { label: 'TK/SD', short: 'Formulir TK-SD', title: ['DATA PRIBADI SISWA', 'TK / SD'] },
   smp: { label: 'SMP/SMA', short: 'Formulir SMP-SMA', title: ['DATA PRIBADI SISWA', 'SMP / SMA'] }
 };
-let W1 = [], W2 = [], E = [], filt = 'semua', stat = 'semua', q = '', openKey = null, loaded = false;
+let ED = [], editing = false, W1 = [], W2 = [], E = [], filt = 'semua', stat = 'semua', q = '', openKey = null, loaded = false;
 const LVL = ['TK', 'SD', 'SMP', 'SMA'];
 const key = en => en.owner + '/' + en.id;
 const fm = en => FORMS[en.form] ? en.form : 'tksd';
@@ -1145,6 +1147,99 @@ const csvAll = L => {
   return out;
 };
 
+/* ---------- ubah data per baris (guru) ---------- */
+const arr = v => Array.isArray(v) ? v : [];
+const SKIP = new Set(['sub', 'note', 'stmt', 'copy', 'sig']);
+const dash = '<span style="color:var(--mute)">–</span>';
+const dispVal = (f, src) => {
+  const rs = W.rowsOf({ fields: [f] }, src);
+  if (f.t === 'file') return rs[0] && rs[0][2] && rs[0][2].id ? W.fileHtml(rs[0][2]) : dash;
+  if (f.t === 'table') return rs.length ? rs.map(r => esc(r[0] + ': ' + r[1])).join('<br>') : dash;
+  return rs.length ? esc(rs[0][1]) : dash;
+};
+const chipH = (type, o, on) => `<label class="chip ${type === 'checkbox' ? 'c' : 'r'}${on ? ' on' : ''}"><input type="${type}" name="ev" value="${esc(o)}" data-ev="c"${on ? ' checked' : ''}><span class="mk"></span><span>${esc(o)}</span></label>`;
+const tRows = (n, rows) => !n ? '' : '<div class="sdr sdh"><span></span><span>Nama</span><span>Umur</span><span>Pendidikan/Pekerjaan</span></div>' + Array.from({ length: n }, (_, r) => { const x = rows[r] || {}; return `<div class="sdr"><span class="no">${r + 1}.</span><input class="inp s1" data-ev="r" data-r="${r}" data-c="nama" placeholder="Nama" value="${esc(x.nama || '')}"><input class="inp s2" data-ev="r" data-r="${r}" data-c="umur" placeholder="Umur" inputmode="numeric" value="${esc(x.umur || '')}"><input class="inp s3" data-ev="r" data-r="${r}" data-c="pend" placeholder="Pendidikan/Pekerjaan" value="${esc(x.pend || '')}"></div>`; }).join('');
+const editorHtml = (f, src) => {
+  const cur = src[f.id];
+  if (f.t === 'area') return `<textarea class="inp" rows="4" data-ev="v">${esc(cur || '')}</textarea>`;
+  if (f.t === 'radio' || f.t === 'check') {
+    const multi = f.t === 'check', a = multi ? arr(cur) : [cur];
+    return `<div class="chips">${f.o.map(o => chipH(multi ? 'checkbox' : 'radio', o, a.includes(o))).join('')}</div>${f.other ? `<input class="inp other" data-ev="lain" placeholder="${esc(f.otherL || 'Sebutkan')}" value="${esc(src[f.id + '_lain'] || '')}"${a.includes(f.other) ? '' : ' hidden'}>` : ''}`;
+  }
+  if (f.t === 'table') { const n = Math.min(12, +src[f.id + '_n'] || 0); return `<div class="cnt"><input class="inp" type="number" min="0" max="12" inputmode="numeric" data-ev="n" value="${n}"><span>orang, yaitu:</span></div><div class="sd" data-ev="rows">${tRows(n, arr(src[f.id]))}</div>`; }
+  return `<input class="inp" data-ev="v" type="${f.type || 'text'}"${f.mode ? ` inputmode="${f.mode}"` : ''}${f.list ? ` list="dl_${f.list}"` : ''} value="${esc(cur || '')}">`;
+};
+const readEd = (box, f) => {
+  const p = {}, $q = x => box.querySelector(x);
+  if (f.t === 'table') {
+    const n = Math.max(0, Math.min(12, parseInt($q('[data-ev="n"]').value) || 0)), rows = [];
+    for (let r = 0; r < n; r++) { const o = {}; box.querySelectorAll(`[data-ev="r"][data-r="${r}"]`).forEach(i => { o[i.dataset.c] = i.value.trim(); }); rows.push(o); }
+    p[f.id + '_n'] = n; p[f.id] = rows; return p;
+  }
+  if (f.t === 'radio' || f.t === 'check') {
+    const on = [...box.querySelectorAll('[data-ev="c"]:checked')].map(i => i.value);
+    p[f.id] = f.t === 'check' ? on : (on[0] || '');
+    if (f.other) p[f.id + '_lain'] = on.includes(f.other) ? $q('[data-ev="lain"]').value.trim() : '';
+    return p;
+  }
+  const v = $q('[data-ev="v"]').value; p[f.id] = f.t === 'area' || !f.type || f.type === 'text' ? v.trim() : v; return p;
+};
+const isEmpty = (f, p) => f.t === 'table' ? false : f.t === 'check' ? !p[f.id].length : !String(p[f.id] || '').trim();
+const item = (label, valHtml, d) => { const i = d ? ED.push(d) - 1 : -1; return `<dt>${esc(label)}</dt><dd data-di="${i}"><span class="vv">${valHtml}</span>${d ? ' <button type="button" class="lnk ebtn" data-ed="' + i + '">Ubah</button>' : ''}</dd>`; };
+const secE = (title, items) => `<section class="sec"><h3><span>${esc(title)}</span></h3>${items.length ? `<dl>${items.join('')}</dl>` : '<div class="none">Belum diisi.</div>'}</section>`;
+const fieldItems = (fields, src, mk) => { const out = []; for (const f of fields || []) { if (f.when && !f.when(src)) continue; if (f.t === 'sig') { out.push(`<dt>Tanda tangan</dt><dd>${src.__sig ? `<img src="${esc(src.__sig)}" alt="Tanda tangan">` : '<span style="color:var(--err)">Belum ditandatangani</span>'}</dd>`); continue; } if (SKIP.has(f.t) || !f.id) continue; out.push(item(f.l, dispVal(f, src), f.t === 'file' ? null : mk(f))); } return out; };
+const top = (p, keys) => { const o = {}; keys.forEach(k => { if (p[k] !== undefined) o[k] = String(p[k]).trim(); }); return o; };
+const upd = async (path, body) => (await W.role).db.doc(path).update(body);
+const saveS = async (en, p) => { const t = top(p, ['nama', 'jenjang']); await upd('kiriman/' + en.owner, { entri: { [en.id]: { ...t, data: p } } }); en.data = { ...(en.data || {}), ...p }; Object.assign(en, t); };
+const saveW2 = async (e, p) => { const t = top(p, ['nama', 'usia']); await upd('jawaban2/' + e._id, { ...t, data: p }); e.data = { ...(e.data || {}), ...p }; Object.assign(e, t); };
+const saveW1id = async (e, p) => { const t = top(p, ['nama', 'asal', 'usia']); await upd('jawaban/' + e._id, { ...t, data: t }); Object.assign(e, t); e.data = { ...(e.data || {}), ...t }; };
+const saveW1q = async (e, i, v) => {
+  const j = Array.isArray(v) ? v.join(', ') : String(v || '').trim(), qa = (e.qa || []).map((x, k) => k === i ? { ...x, j } : x), id = qa[i].id, dv = qa[i].tipe === 'banyak' ? arr(v) : j;
+  await upd('jawaban/' + e._id, { qa, data: { [id]: dv } }); e.qa = qa; e.data = { ...(e.data || {}), [id]: dv };
+};
+const sSecs = en => { const live = () => en.data || (en.data = {}), src = F.entrySrc(en); return '<div class="sum">' + F.steps(src).filter(s => s.kind !== 'sum').map(s => secE(s.title, fieldItems(s.fields, src, f => ({ f, src: live, save: p => saveS(en, p) })))).join('') + '</div>'; };
+const w2Edit = e => { const src = e.data || {}; return '<div class="sum">' + W2S().map(s => secE(s.title, fieldItems(s.fields, src, f => ({ f, src: () => e.data || {}, save: p => saveW2(e, p) })))).join('') + '</div>'; };
+const w1Edit = e => {
+  const ids = [['nama', 'Nama'], ['asal', 'Asal TK'], ['usia', 'Usia']].map(([id, l]) => item(l, String(e[id] || '').trim() ? esc(e[id]) : dash, { f: { t: 'text', id, l }, src: () => e, save: p => saveW1id(e, p) }));
+  const qs = (e.qa || []).map((x, i) => item((i + 1) + '. ' + x.q, String(x.j || '').trim() ? esc(x.j) : dash, { f: { t: x.tipe === 'satu' ? 'radio' : x.tipe === 'banyak' ? 'check' : 'area', id: 'a', l: x.q, o: x.opsi || [] }, src: () => ({ a: x.tipe === 'banyak' ? String(x.j || '').split(', ').filter(Boolean) : x.j }), save: p => saveW1q(e, i, p.a) }));
+  return `<div class="sum">${secE('Identitas', ids)}${secE('Pertanyaan wawancara', qs)}</div>`;
+};
+const partE = (title, list, mk, none) => `<h2 class="gpart">${esc(title)}</h2>` + (list.length ? list.map(e => `${list.length > 1 ? `<p class="subt">Disimpan ${esc(W.waktuIndo(e.waktu))}</p>` : ''}${mk(e)}`).join('') : `<div class="gempty"><b>${none}</b></div>`);
+const closeEd = () => { editing = false; if (openKey) detail(openKey, true); };
+const openEd = i => {
+  if (editing) closeEd();
+  const d = ED[i], dd = document.querySelector(`#ov dd[data-di="${i}"]`); if (!d || !dd) return;
+  editing = true;
+  dd.innerHTML = `<div class="ged" data-i="${i}">${editorHtml(d.f, d.src())}<div class="row"><button type="button" class="btn sm" data-edsave="${i}">Simpan</button><button type="button" class="btn ghost sm" data-edcancel>Batal</button></div><div class="status" role="alert"></div></div>`;
+  const f = dd.querySelector('.inp:not([hidden])') || dd.querySelector('input'); if (f) f.focus({ preventScroll: true });
+};
+document.addEventListener('click', async e => {
+  if (W.route !== 'guru') return;
+  const o = e.target.closest('[data-ed]'); if (o) { openEd(+o.dataset.ed); return; }
+  if (e.target.closest('[data-edcancel]')) { closeEd(); return; }
+  const sv = e.target.closest('[data-edsave]'); if (!sv) return;
+  const box = sv.closest('.ged'), d = ED[+sv.dataset.edsave], msg = box.querySelector('.status'), p = readEd(box, d.f);
+  msg.textContent = ''; msg.className = 'status';
+  if (d.f.req && isEmpty(d.f, p)) { msg.textContent = 'Kolom ini wajib diisi.'; msg.className = 'status err'; return; }
+  sv.disabled = true; sv.textContent = 'Menyimpan…';
+  try { await d.save(p); editing = false; render(); if (openKey) detail(openKey, true); }
+  catch (err) { msg.textContent = 'Gagal menyimpan: ' + ((err && (err.code || err.message)) || err); msg.className = 'status err'; sv.disabled = false; sv.textContent = 'Simpan'; }
+});
+const edInput = e => {
+  const t = e.target, box = t.closest && t.closest('.ged'); if (!box || !t.matches || !t.matches('[data-ev]')) return;
+  const d = ED[+box.dataset.i], f = d.f;
+  if (t.dataset.ev === 'n') { const old = [...box.querySelectorAll('[data-ev="r"]')], rows = []; old.forEach(i => { (rows[+i.dataset.r] = rows[+i.dataset.r] || {})[i.dataset.c] = i.value; }); box.querySelector('[data-ev="rows"]').innerHTML = tRows(Math.max(0, Math.min(12, parseInt(t.value) || 0)), rows); return; }
+  if (t.dataset.ev !== 'c' || e.type !== 'change') return;
+  const ins = [...box.querySelectorAll('[data-ev="c"]')];
+  if (t.type === 'checkbox' && t.checked) {
+    if (f.none) ins.forEach(i => { if (i !== t && ((t.value === f.none) || i.value === f.none)) i.checked = false; });
+    if (f.pick && ins.filter(i => i.checked).length > f.pick) t.checked = false;
+  }
+  ins.forEach(i => i.closest('.chip').classList.toggle('on', i.checked));
+  const lain = box.querySelector('[data-ev="lain"]'); if (lain) { const show = ins.some(i => i.checked && i.value === f.other); lain.hidden = !show; if (show && t.value === f.other) lain.focus(); }
+};
+document.addEventListener('input', edInput); document.addEventListener('change', edInput);
+
 const lvl = en => { const j = String(jenjang(en)).toUpperCase(); return LVL.includes(j) ? j : ''; };
 const byLvl = e => filt === 'semua' || lvl(e) === filt;
 const byStat = e => stat === 'semua' || (stat === 'belum' ? !e.diperiksa : !!e.diperiksa);
@@ -1183,24 +1278,25 @@ const list = () => {
   const O = orphans();
   if (O.length) $('#glist').innerHTML += `<div class="gnote orph"><b>${O.length} anak punya hasil wawancara tetapi belum ada formulir siswa dengan nama yang sama:</b><div>${O.map(x => `<button type="button" class="btn ghost sm" data-open="o/${esc(x.k)}">${esc(x.nama)}</button>`).join(' ')}</div><small>Biasanya karena penulisan nama berbeda. Cek ejaan nama pada formulir siswa atau wawancara.</small></div>`;
 };
-const detailO = k => {
-  const x = orphans().find(o => 'o/' + o.k === k); if (!x) { W.closeModal(); openKey = null; return; }
-  openKey = k;
+const detailO = (k, keep) => {
+  const x = orphans().find(o => 'o/' + o.k === k); if (!x) { W.closeModal(); openKey = null; editing = false; return; }
+  openKey = k; ED = []; const top0 = keep && $('#ov .modal') ? $('#ov .modal').scrollTop : 0;
   const ov = W.modal(`<div class="dtop"><div><h2>${esc(x.nama)}</h2><p class="subt">Formulir siswa belum ditemukan untuk nama ini · hanya hasil wawancara</p></div><button type="button" class="btn ghost sm" data-close aria-label="Tutup">Tutup</button></div>
-    ${partHtml('Wawancara Walimurid Baru', x.w1, w1Sections, 'Belum ada hasil Wawancara Walimurid Baru.')}${partHtml('Wawancara Walimurid 2', x.w2, w2Sections, 'Belum ada hasil Wawancara Walimurid 2.')}`);
-  ov.querySelector('.modal').scrollTop = 0;
+    ${partE('Wawancara Walimurid Baru', x.w1, w1Edit, 'Belum ada hasil Wawancara Walimurid Baru.')}${partE('Wawancara Walimurid 2', x.w2, w2Edit, 'Belum ada hasil Wawancara Walimurid 2.')}`);
+  ov.querySelector('.modal').scrollTop = top0;
 };
-const detail = k => {
-  if (k.startsWith('o/')) return detailO(k);
-  const en = E.find(e => key(e) === k); if (!en) { W.closeModal(); openKey = null; return; }
-  openKey = k; useCfg(en);
+const detail = (k, keep) => {
+  if (k.startsWith('o/')) return detailO(k, keep);
+  const en = E.find(e => key(e) === k); if (!en) { W.closeModal(); openKey = null; editing = false; return; }
+  openKey = k; useCfg(en); ED = []; const top0 = keep && $('#ov .modal') ? $('#ov .modal').scrollTop : 0;
   const src = F.entrySrc(en);
   const ov = W.modal(`<div class="dtop"><div><h2>${esc(en.nama || '(tanpa nama)')}</h2><p class="subt">Formulir ${esc(FORMS[fm(en)].label)} · jenjang ${esc(jenjang(en))} · disimpan ${esc(W.waktuIndo(en.waktu))}</p></div><button type="button" class="btn ghost sm" data-close aria-label="Tutup">Tutup</button></div>
     <div class="row dact"><button type="button" class="btn${en.diperiksa ? ' ghost' : ''}" id="dcek">${en.diperiksa ? 'Batalkan tanda diperiksa' : 'Tandai sudah diperiksa'}</button><button type="button" class="btn ghost" id="dpdf">Unduh PDF lengkap</button><button type="button" class="btn ghost del" id="ddel">Hapus formulir siswa</button></div>
     <div class="status" id="dmsg"></div>
-    <h2 class="gpart">Identitas siswa</h2>${W.summaryHtml(src, false)}
-    ${partHtml('Wawancara Walimurid Baru', wOf(en).w1, w1Sections, 'Belum ada hasil Wawancara Walimurid Baru untuk nama ini.')}${partHtml('Wawancara Walimurid 2', wOf(en).w2, w2Sections, 'Belum ada hasil Wawancara Walimurid 2 untuk nama ini.')}`);
-  ov.querySelector('.modal').scrollTop = 0;
+    <p class="subt">Klik "Ubah" di samping isian mana pun untuk memperbaikinya, lalu "Simpan".</p>
+    <h2 class="gpart">Identitas siswa</h2>${sSecs(en)}
+    ${partE('Wawancara Walimurid Baru', wOf(en).w1, w1Edit, 'Belum ada hasil Wawancara Walimurid Baru untuk nama ini.')}${partE('Wawancara Walimurid 2', wOf(en).w2, w2Edit, 'Belum ada hasil Wawancara Walimurid 2 untuk nama ini.')}`);
+  ov.querySelector('.modal').scrollTop = top0;
   $('#dcek').onclick = async e => {
     const b = e.currentTarget; b.disabled = true;
     try { const r = await W.role; await r.db.doc('kiriman/' + en.owner).update({ entri: { [en.id]: { diperiksa: !en.diperiksa } } }); }
@@ -1219,7 +1315,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-f]'); if (t && t.classList.contains('gtile')) { filt = t.dataset.f; render(); return; }
   const sg = e.target.closest('[data-s]'); if (sg && sg.classList.contains('gseg')) { stat = sg.dataset.s; render(); return; }
   const o = e.target.closest('[data-open]'); if (o) detail(o.dataset.open);
-  if (e.target.closest('[data-close]') || e.target.id === 'ov') openKey = null;
+  if (e.target.closest('[data-close]') || e.target.id === 'ov') { openKey = null; editing = false; }
 });
 
 W.guru = async () => {
@@ -1231,7 +1327,7 @@ W.guru = async () => {
   const tm = setTimeout(() => { if (!loaded) note('Data belum termuat. Periksa koneksi internet, lalu muat ulang halaman.'); }, 10000);
   const redraw = () => {
     if ($('#glist') && document.activeElement && document.activeElement.id === 'gq') list(); else render();
-    if (openKey && $('#ov')) detail(openKey);
+    if (openKey && $('#ov') && !editing) detail(openKey, true);
   };
   const sub = (name, set) => r.db.collection(name).onSnapshot(snap => { set(snap.docs.map(d => ({ _id: d.id, ...d.data() })).sort((a, b) => String(b.waktu).localeCompare(String(a.waktu)))); if (loaded) redraw(); }, () => {});
   sub('jawaban', l => { W1 = l; }); sub('jawaban2', l => { W2 = l; });
