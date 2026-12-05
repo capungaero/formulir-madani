@@ -700,9 +700,9 @@ W.pdfBlob = (src, when, extra) => {
         const ql = doc.splitTextToSize(pdfSafe(q), WD - 8);
         doc.setFont('helvetica', 'normal');
         const al = doc.splitTextToSize(pdfSafe(a || '-'), WD - 8);
-        need(ql.length * 4.8 + al.length * 4.8 + 4);
-        doc.setFont('helvetica', 'bold'); doc.text(n + '.', M + 1, y); doc.text(ql, M + 8, y); y += ql.length * 4.8;
-        doc.setFont('helvetica', 'normal'); doc.setTextColor(16, 34, 107); doc.text(al, M + 8, y); doc.setTextColor(0); y += al.length * 4.8 + 3;
+        need(ql.length * 4.5 + al.length * 4.5 + 3);
+        doc.setFont('helvetica', 'bold'); doc.text(n + '.', M + 1, y); doc.text(ql, M + 8, y); y += ql.length * 4.5;
+        doc.setFont('helvetica', 'normal'); doc.setTextColor(16, 34, 107); doc.text(al, M + 8, y); doc.setTextColor(0); y += al.length * 4.5 + 2.2;
       });
       y += 2; return;
     }
@@ -720,27 +720,29 @@ W.pdfBlob = (src, when, extra) => {
   };
   for (const s of S) {
     if ((s.fields || []).some(f => f.t === 'sig')) continue;
-    section(s.title, s.qa ? s.qa(src) : null, s.qa ? null : rowsOf(s, src));
+    const rw = s.qa ? null : rowsOf(s, src);
+    if (rw && !rw.length && (s.fields || []).some(f => f.t === 'file')) continue; /* langkah berkas tanpa unggahan: tidak perlu dicetak */
+    section(s.title, s.qa ? s.qa(src) : null, rw);
   }
   if (F.sign) {
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
     const p = doc.splitTextToSize(pdfSafe(F.sign), WD);
-    need(p.length * 4.8 + 50); /* tinggi blok pengesahan sebenarnya, supaya ikut di halaman yang sama bila masih muat */
+    need(p.length * 4.5 + 44); /* tinggi blok pengesahan sebenarnya, supaya ikut di halaman yang sama bila masih muat */
     doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); T('PENGESAHAN', M); y += 6;
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
-    doc.text(p, M, y); y += p.length * 4.8 + 5;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
+    doc.text(p, M, y); y += p.length * 4.5 + 3;
     const cx = 150;
-    T('Payakumbuh, ' + (tglISO(src.ttd_tgl) || '.................'), cx, { align: 'center' }); y += 5;
-    T('Mengetahui dan Menyetujui', cx, { align: 'center' }); y += 5;
-    T('Orangtua/wali siswa', cx, { align: 'center' }); y += 2;
-    if (src.__sig) { try { doc.addImage(src.__sig, 'PNG', cx - 26, y, 52, 22.5); } catch {} }
-    y += 25;
+    T('Payakumbuh, ' + (tglISO(src.ttd_tgl) || '.................'), cx, { align: 'center' }); y += 4.5;
+    T('Mengetahui dan Menyetujui', cx, { align: 'center' }); y += 4.5;
+    T('Orangtua/wali siswa', cx, { align: 'center' }); y += 1;
+    if (src.__sig) { try { doc.addImage(src.__sig, 'PNG', cx - 23, y, 46, 20); } catch {} }
+    y += 22;
     doc.setFont('helvetica', 'bold'); T('( ' + (String(src.ttd_nama || '').trim() || '................................') + ' )', cx, { align: 'center' });
   }
   /* bagian tambahan (mis. hasil wawancara) pada halaman guru: tiap bagian mulai di halaman baru */
   for (const p of extra || []) {
-    doc.addPage(); y = 13;
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(13); T(p.title, 105, { align: 'center' }); y += 6;
+    y += 8; need(40); /* lanjut di halaman yang sama bila masih ada ruang, tanpa halaman kosong */
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(12); T(p.title, 105, { align: 'center' }); y += 6;
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(110);
     if (p.when) { T('Dikirim: ' + waktuIndo(p.when), 105, { align: 'center' }); y += 4; }
     doc.setTextColor(0); y += 4;
