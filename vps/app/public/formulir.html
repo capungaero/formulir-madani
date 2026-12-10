@@ -1205,6 +1205,38 @@ const extraPdf = g => [...g.w1.map(e => ({ title: 'WAWANCARA WALIMURID BARU', wh
 const wpill = (n, a) => `<span class="pill ${a.length ? 'ok' : 'none'}" title="Wawancara ${n}${a.length ? ' sudah diisi' : ' belum ada'}">W${n}${a.length ? ' ✓' : ' –'}</span>`;
 const row1 = e => { const r = {}; if (e) { [['Asal TK', e.asal], ['Usia', e.usia]].forEach(([l, v]) => r['Wawancara 1 – ' + l] = v || ''); (e.qa || []).forEach(x => r['Wawancara 1 – ' + x.q] = x.j); } return r; };
 const row2 = e => { const r = {}; if (e) { const src = e.data || {}; W2S().forEach(s => W.rowsOf(s, src).forEach(([l, v]) => r['Wawancara 2 – ' + s.short + ' – ' + l] = v)); } return r; };
+/* ---------- ekspor Excel (.xlsx) tanpa pustaka luar: zip tanpa kompresi + SpreadsheetML ---------- */
+const XCRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const xCrc = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = XCRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+const xCol = i => { let s = '', n = i; do { s = String.fromCharCode(65 + (n % 26)) + s; n = Math.floor(n / 26) - 1; } while (n >= 0); return s; };
+const xEsc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const xLe = (n, bytes) => { const a = []; for (let i = 0; i < bytes; i++) a.push((n >>> (8 * i)) & 255); return a; };
+const xZip = files => {
+  const enc = new TextEncoder(), parts = [], cd = [];
+  let off = 0;
+  files.forEach(([name, text]) => {
+    const nb = enc.encode(name), db = enc.encode(text), crc = xCrc(db);
+    const lh = Uint8Array.from([...xLe(0x04034b50, 4), ...xLe(20, 2), ...xLe(0x0800, 2), ...xLe(0, 2), ...xLe(0, 2), ...xLe(0x21, 2), ...xLe(crc, 4), ...xLe(db.length, 4), ...xLe(db.length, 4), ...xLe(nb.length, 2), ...xLe(0, 2)]);
+    const ch = Uint8Array.from([...xLe(0x02014b50, 4), ...xLe(20, 2), ...xLe(20, 2), ...xLe(0x0800, 2), ...xLe(0, 2), ...xLe(0, 2), ...xLe(0x21, 2), ...xLe(crc, 4), ...xLe(db.length, 4), ...xLe(db.length, 4), ...xLe(nb.length, 2), ...xLe(0, 2), ...xLe(0, 2), ...xLe(0, 2), ...xLe(0, 2), ...xLe(0, 4), ...xLe(off, 4)]);
+    parts.push(lh, nb, db); cd.push(ch, nb);
+    off += lh.length + nb.length + db.length;
+  });
+  const cdSize = cd.reduce((s, p) => s + p.length, 0);
+  const end = Uint8Array.from([...xLe(0x06054b50, 4), ...xLe(0, 2), ...xLe(0, 2), ...xLe(files.length, 2), ...xLe(files.length, 2), ...xLe(cdSize, 4), ...xLe(off, 4), ...xLe(0, 2)]);
+  return new Blob([...parts, ...cd, end], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+};
+const xlsxBlob = rows => {
+  const XH = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const maxCol = rows.reduce((m, r) => Math.max(m, r.length), 1);
+  const sheetRows = rows.map((r, i) => `<row r="${i + 1}">` + r.map((v, j) => `<c r="${xCol(j)}${i + 1}" t="inlineStr"${i === 0 ? ' s="1"' : ''}><is><t xml:space="preserve">${xEsc(v)}</t></is></c>`).join('') + '</row>').join('');
+  const sheet = `${XH}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:${xCol(maxCol - 1)}${Math.max(rows.length, 1)}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="${maxCol}" width="22" customWidth="1"/></cols><sheetData>${sheetRows}</sheetData></worksheet>`;
+  const styles = `${XH}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>`;
+  const wb = `${XH}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Hasil" sheetId="1" r:id="rId1"/></sheets></workbook>`;
+  const wbRels = `${XH}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+  const rels = `${XH}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+  const ct = `${XH}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
+  return xZip([['[Content_Types].xml', ct], ['_rels/.rels', rels], ['xl/workbook.xml', wb], ['xl/_rels/workbook.xml.rels', wbRels], ['xl/worksheets/sheet1.xml', sheet], ['xl/styles.xml', styles]]);
+};
 const csvAll = L => {
   const base = F.csvRows(L), m = grp(), o = (!q && filt === 'semua' && stat === 'semua') ? orphans() : [];
   const w1c = [], w2c = [], s1 = new Set(), s2 = new Set();
@@ -1328,7 +1360,7 @@ const render = () => {
   const seg = (k, l) => { const n = E.filter(e => byLvl(e) && (k === 'semua' || (k === 'belum' ? !e.diperiksa : !!e.diperiksa))).length;
     return `<button type="button" class="gseg${stat === k ? ' on' : ''}" data-s="${k}" aria-pressed="${stat === k}">${l} <span>${n}</span></button>`; };
   shell(`<div class="gtop"><div><h2>Hasil isian orang tua</h2><p class="gsub">Formulir siswa, Wawancara Walimurid Baru, dan Wawancara Walimurid 2 digabung per anak (dicocokkan lewat nama). Klik "Buka" untuk melihat semuanya.</p></div>
-      <button type="button" class="btn ghost" id="gcsv"${E.length ? '' : ' disabled'}>Unduh CSV gabungan (Excel)</button></div>
+      <button type="button" class="btn ghost" id="gcsv"${E.length ? '' : ' disabled'}>Unduh Excel gabungan (.xlsx)</button></div>
     <p class="glab" id="glj">Jenjang</p>
     <div class="gstats" role="group" aria-labelledby="glj">${tile('semua', 'Semua jenjang')}${LVL.map(j => tile(j, j)).join('')}</div>
     <div class="gbar"><div class="gsegs" role="group" aria-label="Status pemeriksaan">${seg('semua', 'Semua status')}${seg('belum', 'Belum diperiksa')}${seg('sudah', 'Sudah diperiksa')}</div>
@@ -1337,7 +1369,7 @@ const render = () => {
     <div class="status" id="status" role="status" aria-live="polite"></div>`);
   list();
   $('#gq').oninput = e => { q = e.target.value.trim().toLowerCase(); list(); };
-  $('#gcsv').onclick = () => { const L = shown(); W.save('Hasil lengkap siswa dan wawancara' + (filt !== 'semua' ? ' - ' + filt : '') + (stat !== 'semua' ? ' - ' + stat + ' diperiksa' : '') + '.csv', W.csv(csvAll(L.length ? L : E))); };
+  $('#gcsv').onclick = () => { const L = shown(); W.save('Hasil lengkap siswa dan wawancara' + (filt !== 'semua' ? ' - ' + filt : '') + (stat !== 'semua' ? ' - ' + stat + ' diperiksa' : '') + '.xlsx', xlsxBlob(csvAll(L.length ? L : E))); };
 };
 const list = () => {
   const L = shown();
