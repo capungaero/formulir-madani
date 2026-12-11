@@ -226,6 +226,15 @@ document.addEventListener('click', e => {
   W.render(); saveDraft();
 });
 $('#prev').onclick = () => W.go(W.cur - 1);
+/* mulai dari awal: kosongkan semua isian dan draft di browser ini (dua kali klik untuk memastikan) */
+$('#restart').onclick = e => {
+  const b = e.currentTarget;
+  if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Yakin?'; setTimeout(() => { b.dataset.sure = ''; b.textContent = 'Mulai dari awal'; }, 4000); return; }
+  b.dataset.sure = ''; b.textContent = 'Mulai dari awal';
+  W.st = {}; F.init && F.init(W.st); W.resetFiles && W.resetFiles();
+  clearTimeout(tm); try { localStorage.removeItem('draft:' + F.key); } catch {}
+  W.go(0);
+};
 $('#next').onclick = () => {
   const s = steps(W.st)[W.cur], miss = missing(s);
   if (miss.length && !W.viewing) { markBad(miss); return; }

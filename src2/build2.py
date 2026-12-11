@@ -53,7 +53,7 @@ def page(title, org, h1, who, logos, cfg, schema, extra_btns='', body_cls='', bo
 </div></header>
 <div class="track pad-x" id="track"><div class="in"><div class="bar"><i id="bar"></i></div><nav class="steps" id="steps" aria-label="Langkah pengisian"></nav></div></div>
 <main class="pad-x{body_cls}" id="main"><div class="col"><p>Memuat formulir…</p></div></main>
-<nav class="nav pad-x" id="nav"><div class="in"><div class="col"><button type="button" class="btn ghost" id="prev">‹ Kembali</button><span class="where" id="where"></span><button type="button" class="btn" id="next">Lanjut ›</button></div></div></nav>
+<nav class="nav pad-x" id="nav"><div class="in"><div class="col"><button type="button" class="btn ghost" id="prev">‹ Kembali</button><button type="button" class="btn ghost sm" id="restart">Mulai dari awal</button><span class="where" id="where"></span><button type="button" class="btn" id="next">Lanjut ›</button></div></div></nav>
 {DL}
 <script>window.FORM={j(cfg)};window.KOP="{KOP}";window.KOP_R={KOP_R};</script>
 <script>{schema}</script>
