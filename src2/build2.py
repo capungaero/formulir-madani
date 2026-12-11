@@ -78,7 +78,7 @@ ORG = 'Pusat Layanan Psikologi Madani Islamic School'
 WHO = 'Yayasan Garis Pena'
 ADDR = ('<p class="addr"><span>Jl. Raflesia No. 32, Kel. Koto Tangah, Kec. Payakumbuh Barat, Kota Payakumbuh – 26223</span>'
         '<span>No. HP: <a href="https://wa.me/6282120208727" target="_blank" rel="noopener">0821-2020-8727</a> · Email: pusatlayananpsikologimadani@gmail.com</span></p>')
-combo = {'key': 'v2-tksd', 'variant': 'tksd', 'short': 'Formulir TK-SD', 'pdfTitle': ['DATA PRIBADI SISWA', 'TK / SD'], 'kop': True,
+combo = {'key': 'v3-tksd', 'variant': 'tksd', 'short': 'Formulir TK-SD', 'pdfTitle': ['DATA PRIBADI SISWA', 'TK / SD'], 'kop': True,
          'nameKey': 'nama', 'sign': SIGN, 'actions': ['send'], 'sendAlways': True, 'sendLabel': 'Simpan',
          'fallbackWa': True, 'wa': '6282120208727', 'waShow': '0821-2020-8727', 'pdfLabel': 'Unduh PDF', 'waLabel': 'Kirim ke WhatsApp sekolah',
          'fbTitle': 'Kirim formulir ke sekolah', 'fbNote': 'Dua langkah saja:',

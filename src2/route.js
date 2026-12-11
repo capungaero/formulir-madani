@@ -1,7 +1,7 @@
 {
 const F = window.FORM, $ = W.$;
 const R = {
-  'tk-sd': { variant: 'tksd', key: 'v2-tksd', short: 'Formulir TK-SD', pdfTitle: ['DATA PRIBADI SISWA', 'TK / SD'], h1: 'Data Pribadi Siswa <span class="nw">TK / SD</span>', title: 'Formulir TK-SD' },
+  'tk-sd': { variant: 'tksd', key: 'v3-tksd', short: 'Formulir TK-SD', pdfTitle: ['DATA PRIBADI SISWA', 'TK / SD'], h1: 'Data Pribadi Siswa <span class="nw">TK / SD</span>', title: 'Formulir TK-SD' },
   'smp-sma': { variant: 'smp', key: 'v2-smp', short: 'Formulir SMP-SMA', pdfTitle: ['DATA PRIBADI SISWA', 'SMP / SMA'], h1: 'Data Pribadi Siswa <span class="nw">SMP / SMA</span>', title: 'Formulir SMP-SMA' },
   'guru': { h1: 'Hasil Formulir Orang Tua', title: 'Hasil Formulir Guru' }
 };
