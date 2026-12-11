@@ -1379,7 +1379,12 @@ W.guru = async () => {
   const r = await W.role;
   if (!r.db) return note(F.guruNote || 'Halaman ini hanya bisa dibuka dari akun Claude pemilik formulir, atau guru yang diberi akses Editor. Buka link ini di browser saat sudah login.');
   if (!r.canEdit) return note(F.guruDenied || 'Halaman ini khusus guru. Minta pemilik formulir memberi akun Anda akses Editor melalui menu Share.');
-  const tm = setTimeout(() => { if (!loaded) note('Data belum termuat. Periksa koneksi internet, lalu muat ulang halaman.'); }, 10000);
+  /* jika data belum datang, halaman tetap menunggu (terisi sendiri begitu data tiba) dan menawarkan muat ulang */
+  const tm = setTimeout(() => {
+    if (loaded) return;
+    shell('<div class="gnote"><h2>Halaman guru</h2><p>Data belum termuat. Periksa koneksi internet. Halaman ini akan terisi sendiri begitu data tersedia, atau tekan tombol di bawah.</p><button type="button" class="btn" id="gretry">Muat ulang halaman</button></div>');
+    $('#gretry').onclick = () => location.reload();
+  }, 15000);
   const redraw = () => {
     if ($('#glist') && document.activeElement && document.activeElement.id === 'gq') list(); else render();
     if (openKey && $('#ov') && !editing) detail(openKey, true);
