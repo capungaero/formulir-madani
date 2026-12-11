@@ -112,7 +112,8 @@ F.send = async (r, st) => {
   if (snap.exists) await ref.update({ entri: { [id]: item } }); else await ref.set({ entri: { [id]: item } });
 };
 F.sentMsg = st => `Tersimpan. Formulir atas nama ${String(st.nama).trim()} sudah diterima sekolah. Terima kasih.`;
-F.entrySrc = en => ({ ...(en.data || {}), __sig: en.sig || '', __form: en.form || 'tksd' });
+/* tanda tangan belum dimuat (daftar guru hanya menandai hasSig): __sig undefined sampai F.loadSig selesai */
+F.entrySrc = en => ({ ...(en.data || {}), __sig: (en.sig === undefined && en.hasSig) ? undefined : (en.sig || ''), __form: en.form || 'tksd' });
 F.remove = async (r, en) => {
   const ref = r.db.doc('kiriman/' + en.owner), snap = await ref.get(), d = { ...(snap.data() || {}) }, m = { ...(d.entri || {}) };
   const dt = en.data || {};
@@ -124,9 +125,20 @@ F.csvRows = E => {
   E.forEach(en => stepsOf(F.entrySrc(en)).forEach(s => W.rowsOf(s, F.entrySrc(en)).forEach(([l]) => { const k = s.short + ' – ' + l; if (!seen.has(k)) { seen.add(k); cols.push([s, l, k]); } })));
   return [['Waktu simpan', 'Formulir', 'Status', ...cols.map(c => c[2])], ...E.map(en => { const src = F.entrySrc(en); const m = {}; stepsOf(src).forEach(s => W.rowsOf(s, src).forEach(([l, v]) => m[s.short + ' – ' + l] = v)); return [W.waktuIndo(en.waktu), en.form === 'smp' ? 'SMP/SMA' : 'TK/SD', en.diperiksa ? 'Sudah diperiksa' : 'Belum diperiksa', ...cols.map(c => m[c[2]] || '')]; })];
 };
+const sigOf = new Map(); /* cache tanda tangan per formulir (owner/id) */
 F.flatKiriman = snap => {
   const out = [];
-  snap.docs.forEach(d => { const en = (d.data() || {}).entri || {}; for (const id in en) out.push({ owner: d.id, id, ...en[id] }); });
+  snap.docs.forEach(d => { const en = (d.data() || {}).entri || {}; for (const id in en) { const k = d.id + '/' + id; out.push({ owner: d.id, id, ...en[id], ...(sigOf.has(k) ? { sig: sigOf.get(k) } : {}) }); } });
   return out.sort((a, b) => String(b.waktu).localeCompare(String(a.waktu)));
+};
+/* ambil tanda tangan satu formulir bila daftar hanya membawa hasSig (versi VPS); versi lain tidak perlu */
+F.loadSig = async en => {
+  if (!en || !en.hasSig || en.sig !== undefined) return;
+  const k = en.owner + '/' + en.id;
+  if (!sigOf.has(k)) {
+    const j = await window.VPS.call('GET', '/api/sig?p=' + encodeURIComponent('kiriman/' + en.owner) + '&e=' + encodeURIComponent(en.id));
+    sigOf.set(k, (j && j.sig) || '');
+  }
+  en.sig = sigOf.get(k);
 };
 }

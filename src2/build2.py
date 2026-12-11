@@ -121,8 +121,17 @@ shim_js = (SRC / 'vps-shim.js').read_text(encoding='utf-8')
 auth_js = (SRC / 'vps-auth.js').read_text(encoding='utf-8')
 
 
+# gambar kop dan logo disajikan sebagai file terpisah (bisa di-cache browser), bukan ditanam di setiap halaman
+import shutil
+(VPS / 'img').mkdir(parents=True, exist_ok=True)
+shutil.copyfile(SRC.parent / 'src' / 'kop.jpg', VPS / 'img' / 'kop.jpg')
+shutil.copyfile(SRC / 'logo1.jpg', VPS / 'img' / 'logo1.jpg')
+shutil.copyfile(SRC / 'logo2.jpg', VPS / 'img' / 'logo2.jpg')
+
+
 def vps_doc(frag, title_note=''):
-    frag = frag.replace(JSPDF, '<script src="/vendor/jspdf.umd.min.js"></script>')
+    # jspdf tidak lagi dimuat di awal: W.pdfReady() memuatnya saat PDF akan dibuat
+    frag = frag.replace(JSPDF, '').replace(KOP, '/img/kop.jpg').replace(L1, '/img/logo1.jpg').replace(L2, '/img/logo2.jpg')
     frag = frag.replace('<meta name="claude:viewport-fit-sides" content="cover">\n', '')
     return ('<!doctype html>\n<html lang="id">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n'

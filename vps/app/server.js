@@ -198,12 +198,21 @@ const api = async (req, res, url) => {
     else { if (!(key in db)) return send(res, 404, { code: 'not_found' }); merge(db[key], clean(b)); }
     persist(); return send(res, 200, { ok: true });
   }
+  /* tanda tangan (gambar base64 yang besar) diambil terpisah, hanya untuk satu formulir yang dibuka */
+  if (route === '/api/sig' && m === 'GET') {
+    const segs = parsePath(url.searchParams.get('p'), true); if (!segs) return send(res, 400, { code: 'bad_path' });
+    if (!allow(req, 'get', segs)) return send(res, 403, { code: 'permission_denied' });
+    const d = db[segs.join('/')], e = d && d.entri && d.entri[String(url.searchParams.get('e') || '')];
+    return send(res, 200, { sig: (e && typeof e.sig === 'string') ? e.sig : '' });
+  }
   if (route === '/api/col') {
     const segs = parsePath(url.searchParams.get('p'), false); if (!segs) return send(res, 400, { code: 'bad_path' });
     const pre = segs.join('/') + '/';
     if (m === 'GET') {
       if (!allow(req, 'list', segs)) return send(res, 403, { code: 'permission_denied' });
-      const docs = Object.keys(db).filter(k => k.startsWith(pre) && k.split('/').length === segs.length + 1).map(k => ({ id: k.slice(pre.length), data: db[k] }));
+      /* daftar kiriman tanpa tanda tangan: cukup tandai hasSig, isi tanda tangan diambil lewat /api/sig */
+      const lite = d => { if (!d || !d.entri || typeof d.entri !== 'object') return d; const entri = {}; for (const id of Object.keys(d.entri)) { const { sig, ...rest } = d.entri[id] || {}; entri[id] = { ...rest, hasSig: !!sig }; } return { ...d, entri }; };
+      const docs = Object.keys(db).filter(k => k.startsWith(pre) && k.split('/').length === segs.length + 1).map(k => ({ id: k.slice(pre.length), data: segs[0] === 'kiriman' ? lite(db[k]) : db[k] }));
       return send(res, 200, { docs });
     }
     if (m === 'POST') {
@@ -239,7 +248,7 @@ http.createServer(async (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
     const p = url.pathname.replace(/\/+$/, '') || '/';
     if (PAGES[p]) return staticFile(res, PAGES[p]);
-    if (p.startsWith('/vendor/')) return staticFile(res, p.slice(1));
+    if (p.startsWith('/vendor/') || p.startsWith('/img/')) return staticFile(res, p.slice(1));
     return send(res, 404, 'Halaman tidak ditemukan');
   } catch (e) {
     if (e && e.status) return send(res, e.status, { code: e.code });

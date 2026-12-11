@@ -25,7 +25,7 @@ const poll = (fn, next, err) => {
   const run = async () => {
     clearTimeout(t); if (stop) return;
     try { const v = await fn(), k = sig(v); if (k !== last) { last = k; next(v); } } catch (e) { if (err) err(e); }
-    if (!stop) t = setTimeout(run, (await meP).guru ? 5000 : 60000);
+    if (!stop) t = setTimeout(run, (await meP).guru ? 15000 : 60000);
   };
   listeners.add(run); run();
   return () => { stop = true; clearTimeout(t); listeners.delete(run); };

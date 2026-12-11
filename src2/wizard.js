@@ -380,8 +380,16 @@ W.pdfAdd = (doc, src, when, extra, newPage) => {
 };
 W.pdfBlob = (src, when, extra) => { const doc = W.pdfDoc(); W.pdfAdd(doc, src, when, extra, false); return doc.output('blob'); };
 W.fileBase = src => (F.short + ' - ' + (String(src[F.nameKey] || '').trim() || 'tanpa nama')).replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80);
+/* pustaka PDF dan gambar kop dimuat hanya saat PDF akan dibuat (versi VPS), supaya halaman terbuka lebih cepat */
+W.pdfReady = async () => {
+  if (!window.jspdf) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = '/vendor/jspdf.umd.min.js'; s.onload = res; s.onerror = () => rej(new Error('pustaka PDF gagal dimuat')); document.head.appendChild(s); });
+  if (typeof window.KOP === 'string' && window.KOP.startsWith('/')) {
+    const b = await (await fetch(window.KOP)).blob();
+    window.KOP = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
+  }
+};
 W.pdf = async (src, when, extra) => {
-  if (!window.jspdf) { W.msg('Pustaka PDF masih dimuat, coba lagi sebentar.', 'err'); return; }
+  try { await W.pdfReady(); } catch (e) { W.msg('Pustaka PDF belum bisa dimuat. Periksa koneksi internet lalu coba lagi.', 'err'); return; }
   try { await W.save(W.fileBase(src) + '.pdf', W.pdfBlob(src, when, extra)); } catch (e) { W.msg('Gagal membuat PDF: ' + ((e && e.message) || e), 'err'); }
 };
 

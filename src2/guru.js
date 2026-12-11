@@ -124,7 +124,7 @@ const readEd = (box, f) => {
 const isEmpty = (f, p) => f.t === 'table' ? false : f.t === 'check' ? !p[f.id].length : !String(p[f.id] || '').trim();
 const item = (label, valHtml, d) => { const i = d ? ED.push(d) - 1 : -1; return `<dt>${esc(label)}</dt><dd data-di="${i}"><span class="vv">${valHtml}</span>${d ? '<button type="button" class="ebtn" data-ed="' + i + '" aria-label="Ubah isian ini" title="Ubah">✎</button>' : ''}</dd>`; };
 const secE = (title, items) => `<section class="sec"><h3><span>${esc(title)}</span></h3>${items.length ? `<dl>${items.join('')}</dl>` : '<div class="none">Belum diisi.</div>'}</section>`;
-const fieldItems = (fields, src, mk) => { const out = []; for (const f of fields || []) { if (f.when && !f.when(src)) continue; if (f.t === 'sig') { out.push(`<dt>Tanda tangan</dt><dd>${src.__sig ? `<img src="${esc(src.__sig)}" alt="Tanda tangan">` : '<span style="color:var(--err)">Belum ditandatangani</span>'}</dd>`); continue; } if (SKIP.has(f.t) || !f.id) continue; out.push(item(f.l, dispVal(f, src), f.t === 'file' ? null : mk(f))); } return out; };
+const fieldItems = (fields, src, mk) => { const out = []; for (const f of fields || []) { if (f.when && !f.when(src)) continue; if (f.t === 'sig') { out.push(`<dt>Tanda tangan</dt><dd>${src.__sig === undefined ? '<span>Memuat tanda tangan…</span>' : src.__sig ? `<img src="${esc(src.__sig)}" alt="Tanda tangan">` : '<span style="color:var(--err)">Belum ditandatangani</span>'}</dd>`); continue; } if (SKIP.has(f.t) || !f.id) continue; out.push(item(f.l, dispVal(f, src), f.t === 'file' ? null : mk(f))); } return out; };
 const top = (p, keys) => { const o = {}; keys.forEach(k => { if (p[k] !== undefined) o[k] = String(p[k]).trim(); }); return o; };
 const upd = async (path, body) => (await W.role).db.doc(path).update(body);
 const saveS = async (en, p) => { const t = top(p, ['nama', 'jenjang']); await upd('kiriman/' + en.owner, { entri: { [en.id]: { ...t, data: p } } }); en.data = { ...(en.data || {}), ...p }; Object.assign(en, t); };
@@ -211,8 +211,8 @@ const render = () => {
 };
 /* PDF gabungan: setiap anak mulai di halaman baru, isinya sama seperti "Unduh PDF lengkap" per anak */
 const pdfGabungan = async L => {
-  if (!window.jspdf) { W.msg('Pustaka PDF masih dimuat, coba lagi sebentar.', 'err'); return; }
   try {
+    await W.pdfReady(); await Promise.all(L.map(F.loadSig));
     const doc = W.pdfDoc();
     L.forEach((en, i) => { useCfg(en); W.pdfAdd(doc, F.entrySrc(en), en.waktu, extraPdf(wOf(en)), i > 0); });
     await W.save('Formulir gabungan' + tglLabel() + (filt !== 'semua' ? ' - ' + filt : '') + (stat !== 'semua' ? ' - ' + stat + ' diperiksa' : '') + '.pdf', doc.output('blob'));
@@ -252,12 +252,14 @@ const detail = (k, keep) => {
     <h2 class="gpart">Identitas siswa</h2>${sSecs(en)}
     ${partE('Wawancara Walimurid Baru', wOf(en).w1, w1Edit, 'Belum ada hasil Wawancara Walimurid Baru untuk nama ini.')}${partE('Wawancara Walimurid 2', wOf(en).w2, w2Edit, 'Belum ada hasil Wawancara Walimurid 2 untuk nama ini.')}`);
   ov.querySelector('.modal').scrollTop = top0;
+  /* tanda tangan diambil dulu bila belum ada, lalu formulir digambar ulang */
+  if (en.hasSig && en.sig === undefined) F.loadSig(en).then(() => { if (openKey === k) detail(k, true); }).catch(() => {});
   $('#dcek').onclick = async e => {
     const b = e.currentTarget; b.disabled = true;
     try { const r = await W.role; await r.db.doc('kiriman/' + en.owner).update({ entri: { [en.id]: { diperiksa: !en.diperiksa } } }); }
     catch (err) { $('#dmsg').textContent = 'Gagal menyimpan status: ' + (err.code || err.message); $('#dmsg').className = 'status err'; b.disabled = false; }
   };
-  $('#dpdf').onclick = async () => { useCfg(en); const s = $('#status'); await W.pdf(src, en.waktu, extraPdf(wOf(en))); $('#dmsg').textContent = s ? s.textContent : ''; $('#dmsg').className = s ? s.className : 'status'; };
+  $('#dpdf').onclick = async () => { await F.loadSig(en).catch(() => {}); useCfg(en); const s = $('#status'); await W.pdf(F.entrySrc(en), en.waktu, extraPdf(wOf(en))); $('#dmsg').textContent = s ? s.textContent : ''; $('#dmsg').className = s ? s.className : 'status'; };
   $('#ddel').onclick = async e => {
     const b = e.currentTarget;
     if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Yakin hapus? Klik lagi'; return; }
