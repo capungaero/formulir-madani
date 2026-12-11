@@ -189,7 +189,7 @@ const render = () => {
   const seg = (k, l) => { const n = E.filter(e => byLvl(e) && (k === 'semua' || (k === 'belum' ? !e.diperiksa : !!e.diperiksa))).length;
     return `<button type="button" class="gseg${stat === k ? ' on' : ''}" data-s="${k}" aria-pressed="${stat === k}">${l} <span>${n}</span></button>`; };
   shell(`<div class="gtop"><div><h2>Hasil isian orang tua</h2><p class="gsub">Formulir siswa, Wawancara Walimurid Baru, dan Wawancara Walimurid 2 digabung per anak (dicocokkan lewat nama). Klik "Buka" untuk melihat semuanya.</p></div>
-      <button type="button" class="btn ghost" id="gcsv"${E.length ? '' : ' disabled'}>Unduh Excel gabungan (.xlsx)</button></div>
+      <button type="button" class="btn ghost" id="gcsv"${E.length ? '' : ' disabled'}>Unduh Excel gabungan (.xlsx)</button><button type="button" class="btn ghost" id="gpdf"${E.length ? '' : ' disabled'}>Unduh PDF gabungan</button></div>
     <p class="glab" id="glj">Jenjang</p>
     <div class="gstats" role="group" aria-labelledby="glj">${tile('semua', 'Semua jenjang')}${LVL.map(j => tile(j, j)).join('')}</div>
     <div class="gbar"><div class="gsegs" role="group" aria-label="Status pemeriksaan">${seg('semua', 'Semua status')}${seg('belum', 'Belum diperiksa')}${seg('sudah', 'Sudah diperiksa')}</div>
@@ -199,6 +199,16 @@ const render = () => {
   list();
   $('#gq').oninput = e => { q = e.target.value.trim().toLowerCase(); list(); };
   $('#gcsv').onclick = () => { const L = shown(); W.save('Hasil lengkap siswa dan wawancara' + (filt !== 'semua' ? ' - ' + filt : '') + (stat !== 'semua' ? ' - ' + stat + ' diperiksa' : '') + '.xlsx', xlsxBlob(csvAll(L.length ? L : E))); };
+  $('#gpdf').onclick = () => pdfGabungan(shown().length ? shown() : E);
+};
+/* PDF gabungan: setiap anak mulai di halaman baru, isinya sama seperti "Unduh PDF lengkap" per anak */
+const pdfGabungan = async L => {
+  if (!window.jspdf) { W.msg('Pustaka PDF masih dimuat, coba lagi sebentar.', 'err'); return; }
+  try {
+    const doc = W.pdfDoc();
+    L.forEach((en, i) => { useCfg(en); W.pdfAdd(doc, F.entrySrc(en), en.waktu, extraPdf(wOf(en)), i > 0); });
+    await W.save('Formulir gabungan' + (filt !== 'semua' ? ' - ' + filt : '') + (stat !== 'semua' ? ' - ' + stat + ' diperiksa' : '') + '.pdf', doc.output('blob'));
+  } catch (e) { W.msg('Gagal membuat PDF gabungan: ' + ((e && e.message) || e), 'err'); }
 };
 const list = () => {
   const L = shown();

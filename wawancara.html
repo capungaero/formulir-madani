@@ -677,9 +677,10 @@ W.csv = rows => '﻿' + rows.map(r => r.map(v => { const s = String(v ?? ''); re
 /* ---------- PDF (clean document, built from the answers) ---------- */
 const pdfTitle = src => src && src.jenjang && F.pdfTitle.length > 1 ? [F.pdfTitle[0], 'Jenjang ' + src.jenjang] : F.pdfTitle;
 const pdfSafe = s => String(s ?? '').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/[^\x09\x0a\x20-\x7e\xa0-\xff–—‘’“”•…]/g, '');
-W.pdfBlob = (src, when, extra) => {
-  const { jsPDF } = window.jspdf;
-  const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+W.pdfDoc = () => { const { jsPDF } = window.jspdf; return new jsPDF({ unit: 'mm', format: 'a4', compress: true }); };
+/* menambahkan satu formulir ke dokumen; newPage: mulai di halaman baru (dipakai PDF gabungan) */
+W.pdfAdd = (doc, src, when, extra, newPage) => {
+  if (newPage) doc.addPage();
   const M = 16, WD = 210 - 2 * M; let y = 12;
   const need = h => { if (y + h > 289) { doc.addPage(); y = 13; } };
   const T = (txt, x, opt) => doc.text(pdfSafe(txt), x, y, opt);
@@ -748,8 +749,8 @@ W.pdfBlob = (src, when, extra) => {
     doc.setTextColor(0); y += 4;
     p.sections.forEach(x => section(x.title, x.qa || null, x.qa ? null : x.rows));
   }
-  return doc.output('blob');
 };
+W.pdfBlob = (src, when, extra) => { const doc = W.pdfDoc(); W.pdfAdd(doc, src, when, extra, false); return doc.output('blob'); };
 W.fileBase = src => (F.short + ' - ' + (String(src[F.nameKey] || '').trim() || 'tanpa nama')).replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80);
 W.pdf = async (src, when, extra) => {
   if (!window.jspdf) { W.msg('Pustaka PDF masih dimuat, coba lagi sebentar.', 'err'); return; }
