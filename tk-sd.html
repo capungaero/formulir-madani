@@ -1379,19 +1379,13 @@ W.guru = async () => {
   const r = await W.role;
   if (!r.db) return note(F.guruNote || 'Halaman ini hanya bisa dibuka dari akun Claude pemilik formulir, atau guru yang diberi akses Editor. Buka link ini di browser saat sudah login.');
   if (!r.canEdit) return note(F.guruDenied || 'Halaman ini khusus guru. Minta pemilik formulir memberi akun Anda akses Editor melalui menu Share.');
-  /* jika data belum datang, halaman tetap menunggu (terisi sendiri begitu data tiba) dan menawarkan muat ulang */
-  const tm = setTimeout(() => {
-    if (loaded) return;
-    shell('<div class="gnote"><h2>Halaman guru</h2><p>Data belum termuat. Periksa koneksi internet. Halaman ini akan terisi sendiri begitu data tersedia, atau tekan tombol di bawah.</p><button type="button" class="btn" id="gretry">Muat ulang halaman</button></div>');
-    $('#gretry').onclick = () => location.reload();
-  }, 15000);
   const redraw = () => {
     if ($('#glist') && document.activeElement && document.activeElement.id === 'gq') list(); else render();
     if (openKey && $('#ov') && !editing) detail(openKey, true);
   };
   const sub = (name, set) => r.db.collection(name).onSnapshot(snap => { set(snap.docs.map(d => ({ _id: d.id, ...d.data() })).sort((a, b) => String(b.waktu).localeCompare(String(a.waktu)))); if (loaded) redraw(); }, () => {});
   sub('jawaban', l => { W1 = l; }); sub('jawaban2', l => { W2 = l; });
-  r.db.collection('kiriman').onSnapshot(snap => { loaded = true; clearTimeout(tm); E = F.flatKiriman(snap); redraw(); }, err => note('Gagal memuat data (' + (err.code || err.message) + ').'));
+  r.db.collection('kiriman').onSnapshot(snap => { loaded = true; E =F.flatKiriman(snap); redraw(); }, err => note('Gagal memuat data (' + (err.code || err.message) + ').'));
 };
 }
 </script>
