@@ -1177,7 +1177,7 @@ const FORMS = {
   tksd: { label: 'TK/SD', short: 'Formulir TK-SD', title: ['DATA PRIBADI SISWA', 'TK / SD'] },
   smp: { label: 'SMP/SMA', short: 'Formulir SMP-SMA', title: ['DATA PRIBADI SISWA', 'SMP / SMA'] }
 };
-let ED = [], editing = false, W1 = [], W2 = [], E = [], filt = 'semua', stat = 'semua', q = '', openKey = null, loaded = false;
+let ED = [], editing = false, W1 = [], W2 = [], E = [], filt = 'semua', stat = 'semua', q = '', openKey = null, loaded = false, dari = '', sampai = '';
 const LVL = ['TK', 'SD', 'SMP', 'SMA'];
 const key = en => en.owner + '/' + en.id;
 const fm = en => FORMS[en.form] ? en.form : 'tksd';
@@ -1239,7 +1239,7 @@ const xlsxBlob = rows => {
   return xZip([['[Content_Types].xml', ct], ['_rels/.rels', rels], ['xl/workbook.xml', wb], ['xl/_rels/workbook.xml.rels', wbRels], ['xl/worksheets/sheet1.xml', sheet], ['xl/styles.xml', styles]]);
 };
 const csvAll = L => {
-  const base = F.csvRows(L), m = grp(), o = (!q && filt === 'semua' && stat === 'semua') ? orphans() : [];
+  const base = F.csvRows(L), m = grp(), o = (!q && filt === 'semua' && stat === 'semua' && !dari && !sampai) ? orphans() : [];
   const w1c = [], w2c = [], s1 = new Set(), s2 = new Set();
   const gl = L.map(en => m[nkey(en.nama)] || { w1: [], w2: [] });
   const rows1 = gl.map(g => row1(g.w1[0])), rows2 = gl.map(g => row2(g.w2[0]));
@@ -1353,15 +1353,20 @@ const lvl = en => { const j = String(jenjang(en)).toUpperCase(); return LVL.incl
 const byLvl = e => filt === 'semua' || lvl(e) === filt;
 const byStat = e => stat === 'semua' || (stat === 'belum' ? !e.diperiksa : !!e.diperiksa);
 const byQ = e => !q || (String(e.nama || '') + ' ' + ortu(e)).toLowerCase().includes(q);
-const shown = () => E.filter(e => byLvl(e) && byStat(e) && byQ(e));
+/* rentang tanggal simpan (tanggal kalender lokal, format yyyy-mm-dd; kosong = tanpa batas) */
+const ymd = iso => { const d = new Date(iso); if (isNaN(d)) return ''; const p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+const byTgl = e => !dari && !sampai ? true : (() => { const t = ymd(e.waktu); return !!t && (!dari || t >= dari) && (!sampai || t <= sampai); })();
+const tglLabel = () => (dari || sampai) ? ' - ' + (dari || 'awal') + ' s.d. ' + (sampai || 'akhir') : '';
+const shown = () => E.filter(e => byTgl(e) && byLvl(e) && byStat(e) && byQ(e));
 
 const render = () => {
-  const tile = (k, l) => { const L = E.filter(e => k === 'semua' || lvl(e) === k), w = L.filter(e => !e.diperiksa).length;
+  const tile = (k, l) => { const L = E.filter(e => byTgl(e) && (k === 'semua' || lvl(e) === k)), w = L.filter(e => !e.diperiksa).length;
     return `<button type="button" class="gtile${filt === k ? ' on' : ''}" data-f="${k}" aria-pressed="${filt === k}"><b>${L.length}</b><span>${l}</span><small>${w ? w + ' belum diperiksa' : L.length ? 'Semua sudah diperiksa' : '&nbsp;'}</small></button>`; };
-  const seg = (k, l) => { const n = E.filter(e => byLvl(e) && (k === 'semua' || (k === 'belum' ? !e.diperiksa : !!e.diperiksa))).length;
+  const seg = (k, l) => { const n = E.filter(e => byTgl(e) && byLvl(e) && (k === 'semua' || (k === 'belum' ? !e.diperiksa : !!e.diperiksa))).length;
     return `<button type="button" class="gseg${stat === k ? ' on' : ''}" data-s="${k}" aria-pressed="${stat === k}">${l} <span>${n}</span></button>`; };
   shell(`<div class="gtop"><div><h2>Hasil isian orang tua</h2><p class="gsub">Formulir siswa, Wawancara Walimurid Baru, dan Wawancara Walimurid 2 digabung per anak (dicocokkan lewat nama). Klik "Buka" untuk melihat semuanya.</p></div>
       <button type="button" class="btn ghost" id="gcsv"${E.length ? '' : ' disabled'}>Unduh Excel gabungan (.xlsx)</button><button type="button" class="btn ghost" id="gpdf"${E.length ? '' : ' disabled'}>Unduh PDF gabungan</button></div>
+    <div class="gtgl"><label>Dari tanggal <input class="inp" id="gdari" type="date" value="${esc(dari)}"></label><label>Sampai tanggal <input class="inp" id="gsampai" type="date" value="${esc(sampai)}"></label><button type="button" class="btn ghost sm" id="grst"${dari || sampai ? '' : ' disabled'}>Semua tanggal</button><span class="subt">Menampilkan ${shown().length} dari ${E.length} formulir</span></div>
     <p class="glab" id="glj">Jenjang</p>
     <div class="gstats" role="group" aria-labelledby="glj">${tile('semua', 'Semua jenjang')}${LVL.map(j => tile(j, j)).join('')}</div>
     <div class="gbar"><div class="gsegs" role="group" aria-label="Status pemeriksaan">${seg('semua', 'Semua status')}${seg('belum', 'Belum diperiksa')}${seg('sudah', 'Sudah diperiksa')}</div>
@@ -1370,7 +1375,10 @@ const render = () => {
     <div class="status" id="status" role="status" aria-live="polite"></div>`);
   list();
   $('#gq').oninput = e => { q = e.target.value.trim().toLowerCase(); list(); };
-  $('#gcsv').onclick = () => { const L = shown(); W.save('Hasil lengkap siswa dan wawancara' + (filt !== 'semua' ? ' - ' + filt : '') + (stat !== 'semua' ? ' - ' + stat + ' diperiksa' : '') + '.xlsx', xlsxBlob(csvAll(L.length ? L : E))); };
+  $('#gdari').onchange = e => { dari = e.target.value; if (sampai && dari > sampai) sampai = dari; render(); };
+  $('#gsampai').onchange = e => { sampai = e.target.value; if (dari && sampai < dari) dari = sampai; render(); };
+  $('#grst').onclick = () => { dari = ''; sampai = ''; render(); };
+  $('#gcsv').onclick = () => { const L = shown(); W.save('Hasil lengkap siswa dan wawancara' + tglLabel() + (filt !== 'semua' ? ' - ' + filt : '') + (stat !== 'semua' ? ' - ' + stat + ' diperiksa' : '') + '.xlsx', xlsxBlob(csvAll(L.length ? L : E))); };
   $('#gpdf').onclick = () => pdfGabungan(shown().length ? shown() : E);
 };
 /* PDF gabungan: setiap anak mulai di halaman baru, isinya sama seperti "Unduh PDF lengkap" per anak */
@@ -1379,7 +1387,7 @@ const pdfGabungan = async L => {
   try {
     const doc = W.pdfDoc();
     L.forEach((en, i) => { useCfg(en); W.pdfAdd(doc, F.entrySrc(en), en.waktu, extraPdf(wOf(en)), i > 0); });
-    await W.save('Formulir gabungan' + (filt !== 'semua' ? ' - ' + filt : '') + (stat !== 'semua' ? ' - ' + stat + ' diperiksa' : '') + '.pdf', doc.output('blob'));
+    await W.save('Formulir gabungan' + tglLabel() + (filt !== 'semua' ? ' - ' + filt : '') + (stat !== 'semua' ? ' - ' + stat + ' diperiksa' : '') + '.pdf', doc.output('blob'));
   } catch (e) { W.msg('Gagal membuat PDF gabungan: ' + ((e && e.message) || e), 'err'); }
 };
 const list = () => {
@@ -1394,7 +1402,7 @@ const list = () => {
     <td data-l="Status"><span class="pill ${e.diperiksa ? 'ok' : 'wait'}">${e.diperiksa ? 'Sudah diperiksa' : 'Belum diperiksa'}</span></td>
     <td data-l="Wawancara">${(g => wpill(1, g.w1) + ' ' + wpill(2, g.w2))(wOf(e))}</td>
     <td class="a"><button type="button" class="btn sm" data-open="${esc(key(e))}">Buka</button></td></tr>`).join('')}</tbody></table></div>`;
-  const O = orphans();
+  const O = (dari || sampai) ? [] : orphans();
   if (O.length) $('#glist').innerHTML += `<div class="gnote orph"><b>${O.length} anak punya hasil wawancara tetapi belum ada formulir siswa dengan nama yang sama:</b><div>${O.map(x => `<button type="button" class="btn ghost sm" data-open="o/${esc(x.k)}">${esc(x.nama)}</button>`).join(' ')}</div><small>Biasanya karena penulisan nama berbeda. Cek ejaan nama pada formulir siswa atau wawancara.</small></div>`;
 };
 const detailO = (k, keep) => {
